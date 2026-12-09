@@ -1,0 +1,6 @@
+{
+  "name": "KINBONI (কিনবনি)",
+  "description": "Authentic Bangladeshi heritage food e-commerce platform offering premium dates, traditional date palm molasses (khejurer gur), and curated gift combos with nationwide Cash on Delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

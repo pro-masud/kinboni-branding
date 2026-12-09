@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", "Galada", ui-serif, Georgia, serif;
+  --font-sans: "DM Sans", "Anek Bangla", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-botanical-bg: #F6FAF0;
+  --color-botanical-soft: #EEF7E4;
+  --color-forest-deep: #0B3520;
+  --color-forest-dark: #072516;
+  --color-forest-mid: #165233;
+  --color-forest-muted: #355442;
+  --color-harvest-gold: #C9A14A;
+  --color-harvest-gold-light: #E3C57F;
+  --color-harvest-gold-dark: #765A17;
+}
+
+:root {
+  color-scheme: light;
+  --hero-bg: radial-gradient(ellipse 60% 70% at 62% 40%, #ffffff 0%, #eef7e4 42%, #d5eac0 78%, #c3e0a8 100%);
+  --color-gold: #c9a14a;
+  --color-gold-light: #e3c57f;
+  --color-gold-dark: #765a17;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+  background-color: #F6FAF0;
+  color: #072516;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #F6FAF0;
+  color: #072516;
+  overflow-x: hidden;
+}
+
+.font-serif-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Liquid-glass hero slider tabs matching tawhidautoricemill.com */
+.glass-tab {
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -1px rgba(255, 255, 255, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.38),
+    0 12px 32px -20px rgba(11, 53, 32, 0.55);
+  transition: background 0.35s ease, box-shadow 0.35s ease, transform 0.25s ease;
+}
+
+.glass-tab:hover {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.24));
+}
+
+.glass-tab:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+.glass-lens {
+  background: linear-gradient(150deg, rgba(255, 254, 249, 0.94) 0%, rgba(247, 243, 230, 0.84) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(201, 161, 74, 0.35),
+    0 14px 32px -16px rgba(11, 53, 32, 0.24);
+}
+
+.glass-sheen {
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0) 48%);
+}
+
+@keyframes heroProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.hero-progress-bar {
+  transform-origin: left center;
+  animation: heroProgressFill 5500ms linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-progress-bar {
+    animation: none;
+    transform: scaleX(1);
+  }
+}
+
+/* Smooth print layout for order receipts & invoices */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

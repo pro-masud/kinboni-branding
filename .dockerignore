@@ -1,0 +1,9 @@
+node_modules
+dist
+.git
+.env
+.env.local
+.playwright-cli
+public/uploads/*
+!public/uploads/.gitkeep
+*.log
