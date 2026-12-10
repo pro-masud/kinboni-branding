@@ -94,11 +94,71 @@ body {
   animation: heroProgressFill 5500ms linear forwards;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-progress-bar {
     animation: none;
     transform: scaleX(1);
   }
+  .animate-spin-slow {
+    animation: none !important;
+  }
+}
+
+/* Exact reference hero visual classes (tawhidautoricemill.com) adapted to KINBONI palette */
+.bg-hero {
+  background: var(--hero-bg);
+}
+
+.bg-stage-disc {
+  background: radial-gradient(circle at 50% 38%, #ffffff 0%, #e7f2db 48%, #c7e1b2 100%);
+}
+
+.text-brand-watermark {
+  background: linear-gradient(180deg, rgba(195, 154, 62, 0.55) 0%, rgba(47, 122, 82, 0.1) 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.soft-glow {
+  -webkit-mask-image: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spinSlow 28s linear infinite;
+}
+
+.kinboni-hero-pagination .swiper-pagination-bullet {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgba(11, 53, 32, 0.22);
+  opacity: 1;
+  transition: width 0.3s ease, background-color 0.3s ease;
+  cursor: pointer;
+}
+
+.kinboni-hero-pagination .swiper-pagination-bullet-active {
+  width: 26px;
+  background: linear-gradient(90deg, #765A17 0%, #C9A14A 100%);
 }
 
 /* Smooth print layout for order receipts & invoices */

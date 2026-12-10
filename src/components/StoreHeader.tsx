@@ -76,16 +76,19 @@ export const StoreHeader: React.FC = () => {
     >
       <div className="max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-8">
         <div className="h-[66px] sm:h-[74px] flex items-center justify-between gap-1.5 sm:gap-4">
-          {/* Left: Mobile Trigger + KINBONI Brand Mark */}
+          {/* KINBONI Brand Mark */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="lg:hidden p-1.5 -ml-1 text-[#072516] hover:text-[#9A6F22] rounded-full hover:bg-[#0F4228]/5 transition-colors"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
+            {!isHome && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={mobileMenuOpen}
+                className="lg:hidden p-1.5 -ml-1 text-[#072516] hover:text-[#9A6F22] rounded-full hover:bg-[#0F4228]/5 transition-colors"
+              >
+                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            )}
 
             <a
               href="/"
@@ -176,7 +179,7 @@ export const StoreHeader: React.FC = () => {
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="Toggle product search"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/80 hover:bg-white border border-[#0B3520]/12 flex items-center justify-center text-[#072516] hover:border-[#C9A14A] transition-colors"
+              className={`${isHome ? 'hidden sm:flex' : 'flex'} w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/80 hover:bg-white border border-[#0B3520]/12 items-center justify-center text-[#072516] hover:border-[#C9A14A] transition-colors`}
             >
               <Search className="w-4 h-4" />
             </button>
@@ -229,7 +232,11 @@ export const StoreHeader: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/shop')}
-              className="group hidden sm:inline-flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-[#C9A14A] hover:bg-[#E3C57F] text-[#072516] text-[13.5px] font-semibold transition-all duration-300 shadow-[0_12px_26px_-12px_rgba(201,161,74,0.85)] whitespace-nowrap"
+              className={`group hidden ${
+                isHome
+                  ? 'min-[420px]:inline-flex pl-3 py-1 text-[12px] sm:pl-4 sm:py-1.5 sm:text-[13.5px]'
+                  : 'sm:inline-flex pl-4 py-1.5 text-[13.5px]'
+              } items-center gap-2 pr-1.5 rounded-full bg-[#C9A14A] hover:bg-[#E3C57F] text-[#072516] font-semibold transition-all duration-300 shadow-[0_12px_26px_-12px_rgba(201,161,74,0.85)] whitespace-nowrap`}
             >
               <span>{lang === 'bn' ? 'অর্ডার করুন' : 'Order now'}</span>
               <span className="w-6 h-6 rounded-full bg-[#072516]/12 flex items-center justify-center">
@@ -244,6 +251,22 @@ export const StoreHeader: React.FC = () => {
                 className="hidden xl:inline-flex px-3 py-1.5 text-xs font-semibold rounded-full bg-[#0F4228] text-[#F5F9F0] hover:bg-[#0A2E1B]"
               >
                 Admin
+              </button>
+            )}
+
+            {isHome && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={mobileMenuOpen}
+                className="lg:hidden flex w-8 h-8 sm:w-9 sm:h-9 items-center justify-center rounded-full bg-[#072516] text-[#F6FAF0] hover:bg-[#0F4228] transition-colors"
+              >
+                {mobileMenuOpen ? (
+                  <X className="w-4 h-4 sm:w-5 sm:h-5" />
+                ) : (
+                  <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+                )}
               </button>
             )}
           </div>

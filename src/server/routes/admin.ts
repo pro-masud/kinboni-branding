@@ -1313,6 +1313,7 @@ router.put('/admin/settings', async (req: AuthRequest, res) => {
       ...req.body,
       socialLinks: { ...current.socialLinks, ...(req.body?.socialLinks ?? {}) },
       homepageSections: { ...current.homepageSections, ...(req.body?.homepageSections ?? {}) },
+      heroSlider: { ...current.heroSlider, ...(req.body?.heroSlider ?? {}) },
       brandStory: { ...current.brandStory, ...(req.body?.brandStory ?? {}) },
       aboutUs: { ...current.aboutUs, ...(req.body?.aboutUs ?? {}) },
       policies: { ...current.policies, ...(req.body?.policies ?? {}) },

@@ -13,7 +13,7 @@ const JWT_SECRET =
     ? process.env.JWT_SECRET
     : crypto.randomBytes(32).toString('hex');
 
-const OWNER_ADMIN_EMAIL = 'kinboni.bd@gmail.com';
+const OWNER_ADMIN_EMAIL = (process.env.STORE_OWNER_EMAIL || 'kinboni.bd@gmail.com').toLowerCase().trim();
 const ACCESS_TOKEN_TTL = '2h';
 const REFRESH_TOKEN_DAYS = 14;
 

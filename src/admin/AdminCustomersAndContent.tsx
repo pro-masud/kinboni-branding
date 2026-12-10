@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Search, Trash2 } from 'lucide-react';
+import { Check, Pencil, Search, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../lib/api.ts';
 import { formatBdt } from '../lib/commerce.ts';
 import { useStore } from '../context/StoreContext.tsx';
@@ -130,10 +130,18 @@ export const AdminContentCMS: React.FC<{ onDataChanged: () => void }> = ({ onDat
     { id: number; name: string; phone: string | null; subject: string; message: string; status: string }[]
   >([]);
 
+  const [editingBannerId, setEditingBannerId] = useState<number | null>(null);
   const [newTitleEn, setNewTitleEn] = useState('');
   const [newTitleBn, setNewTitleBn] = useState('');
+  const [newSubtitleEn, setNewSubtitleEn] = useState('');
+  const [newSubtitleBn, setNewSubtitleBn] = useState('');
+  const [newCtaLabelEn, setNewCtaLabelEn] = useState('Explore Collection');
+  const [newCtaLabelBn, setNewCtaLabelBn] = useState('পণ্য দেখুন');
+  const [newCtaLink, setNewCtaLink] = useState('/shop');
   const [newPlacement, setNewPlacement] = useState<'hero' | 'promo'>('hero');
   const [newImg, setNewImg] = useState('/src/assets/images/hero_kinboni_heritage_1796808134807.jpg');
+  const [newSortOrder, setNewSortOrder] = useState(1);
+  const [newIsActive, setNewIsActive] = useState(true);
 
   const loadAll = async () => {
     const [bRes, sRes, rRes, mRes] = await Promise.all([
@@ -162,27 +170,69 @@ export const AdminContentCMS: React.FC<{ onDataChanged: () => void }> = ({ onDat
     onDataChanged();
   };
 
-  const handleAddBanner = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await apiRequest('/api/admin/banners', {
-      method: 'POST',
-      body: JSON.stringify({
-        placement: newPlacement,
-        titleEn: newTitleEn,
-        titleBn: newTitleBn || newTitleEn,
-        ctaLabelEn: 'Explore Now',
-        ctaLabelBn: 'দেখুন',
-        ctaLink: '/shop',
-        imageUrl: newImg,
-        isActive: true,
-        sortOrder: banners.length + 1,
-      }),
-    });
+  const resetBannerForm = () => {
+    setEditingBannerId(null);
     setNewTitleEn('');
     setNewTitleBn('');
-    notify('Banner added.', 'success');
+    setNewSubtitleEn('');
+    setNewSubtitleBn('');
+    setNewCtaLabelEn('Explore Collection');
+    setNewCtaLabelBn('পণ্য দেখুন');
+    setNewCtaLink('/shop');
+    setNewPlacement('hero');
+    setNewImg('/src/assets/images/hero_kinboni_heritage_1796808134807.jpg');
+    setNewSortOrder(banners.length + 1);
+    setNewIsActive(true);
+  };
+
+  const handleAddOrUpdateBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      placement: newPlacement,
+      titleEn: newTitleEn,
+      titleBn: newTitleBn || newTitleEn,
+      subtitleEn: newSubtitleEn.trim() || null,
+      subtitleBn: newSubtitleBn.trim() || null,
+      ctaLabelEn: newCtaLabelEn.trim() || 'Explore Now',
+      ctaLabelBn: newCtaLabelBn.trim() || 'দেখুন',
+      ctaLink: newCtaLink.trim() || '/shop',
+      imageUrl: newImg.trim(),
+      isActive: newIsActive,
+      sortOrder: Number(newSortOrder) || 0,
+    };
+
+    if (editingBannerId !== null) {
+      await apiRequest(`/api/admin/banners/${editingBannerId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      notify('Banner slide updated.', 'success');
+    } else {
+      await apiRequest('/api/admin/banners', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      notify('Banner slide added.', 'success');
+    }
+
+    resetBannerForm();
     await loadAll();
     onDataChanged();
+  };
+
+  const startEditBanner = (b: BannerDTO) => {
+    setEditingBannerId(b.id);
+    setNewPlacement(b.placement);
+    setNewTitleEn(b.titleEn);
+    setNewTitleBn(b.titleBn);
+    setNewSubtitleEn(b.subtitleEn || '');
+    setNewSubtitleBn(b.subtitleBn || '');
+    setNewCtaLabelEn(b.ctaLabelEn || 'Explore Collection');
+    setNewCtaLabelBn(b.ctaLabelBn || 'পণ্য দেখুন');
+    setNewCtaLink(b.ctaLink || '/shop');
+    setNewImg(b.imageUrl);
+    setNewSortOrder(b.sortOrder);
+    setNewIsActive(b.isActive);
   };
 
   return (
@@ -261,13 +311,143 @@ export const AdminContentCMS: React.FC<{ onDataChanged: () => void }> = ({ onDat
               />
             </div>
           </div>
+
+          {/* Hero Slider Settings */}
+          <div className="pt-4 border-t border-neutral-100 dark:border-neutral-800 space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+              Hero Slider Behavior &amp; Transitions
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs items-center">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={settings.heroSlider?.autoplay ?? true}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      heroSlider: {
+                        autoplay: e.target.checked,
+                        autoplayDelayMs: settings.heroSlider?.autoplayDelayMs ?? 5500,
+                        transitionEffect: settings.heroSlider?.transitionEffect ?? 'fade',
+                        showArrows: settings.heroSlider?.showArrows ?? true,
+                        showPagination: settings.heroSlider?.showPagination ?? true,
+                      },
+                    })
+                  }
+                />
+                <span>Autoplay Slides</span>
+              </label>
+
+              <div>
+                <label className="block text-neutral-500 mb-1">Autoplay Delay (ms)</label>
+                <input
+                  type="number"
+                  min={2500}
+                  max={15000}
+                  step={500}
+                  value={settings.heroSlider?.autoplayDelayMs ?? 5500}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      heroSlider: {
+                        autoplay: settings.heroSlider?.autoplay ?? true,
+                        autoplayDelayMs: Number(e.target.value) || 5500,
+                        transitionEffect: settings.heroSlider?.transitionEffect ?? 'fade',
+                        showArrows: settings.heroSlider?.showArrows ?? true,
+                        showPagination: settings.heroSlider?.showPagination ?? true,
+                      },
+                    })
+                  }
+                  className="w-full px-3 py-1.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block text-neutral-500 mb-1">Transition Effect</label>
+                <select
+                  aria-label="Hero transition effect"
+                  value={settings.heroSlider?.transitionEffect ?? 'fade'}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      heroSlider: {
+                        autoplay: settings.heroSlider?.autoplay ?? true,
+                        autoplayDelayMs: settings.heroSlider?.autoplayDelayMs ?? 5500,
+                        transitionEffect: e.target.value === 'slide' ? 'slide' : 'fade',
+                        showArrows: settings.heroSlider?.showArrows ?? true,
+                        showPagination: settings.heroSlider?.showPagination ?? true,
+                      },
+                    })
+                  }
+                  className="w-full px-3 py-1.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+                >
+                  <option value="fade">Smooth Fade</option>
+                  <option value="slide">Horizontal Slide</option>
+                </select>
+              </div>
+
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={settings.heroSlider?.showArrows ?? true}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      heroSlider: {
+                        autoplay: settings.heroSlider?.autoplay ?? true,
+                        autoplayDelayMs: settings.heroSlider?.autoplayDelayMs ?? 5500,
+                        transitionEffect: settings.heroSlider?.transitionEffect ?? 'fade',
+                        showArrows: e.target.checked,
+                        showPagination: settings.heroSlider?.showPagination ?? true,
+                      },
+                    })
+                  }
+                />
+                <span>Show Prev/Next Arrows</span>
+              </label>
+
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={settings.heroSlider?.showPagination ?? true}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      heroSlider: {
+                        autoplay: settings.heroSlider?.autoplay ?? true,
+                        autoplayDelayMs: settings.heroSlider?.autoplayDelayMs ?? 5500,
+                        transitionEffect: settings.heroSlider?.transitionEffect ?? 'fade',
+                        showArrows: settings.heroSlider?.showArrows ?? true,
+                        showPagination: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Show Pagination Dots</span>
+              </label>
+            </div>
+          </div>
         </section>
       )}
 
       {/* Banners CRUD */}
       <section className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-5 space-y-4">
-        <h3 className="text-sm font-semibold">Hero &amp; Promotional Banners</h3>
-        <form onSubmit={handleAddBanner} className="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">
+            {editingBannerId !== null ? 'Edit Hero / Promotional Slide' : 'Hero & Promotional Banners'}
+          </h3>
+          {editingBannerId !== null && (
+            <button
+              type="button"
+              onClick={resetBannerForm}
+              className="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-800"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Cancel Edit</span>
+            </button>
+          )}
+        </div>
+        <form onSubmit={handleAddOrUpdateBanner} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <select
             aria-label="Banner placement"
             value={newPlacement}
@@ -278,60 +458,149 @@ export const AdminContentCMS: React.FC<{ onDataChanged: () => void }> = ({ onDat
             <option value="promo">Promo Banner</option>
           </select>
           <select
-            aria-label="Banner image"
-            value={newImg}
-            onChange={(e) => setNewImg(e.target.value)}
+            aria-label="Banner image preset"
+            value={
+              [
+                '/src/assets/images/hero_kinboni_heritage_1796808134807.jpg',
+                '/src/assets/images/product_heritage_combo_1796808134764.jpg',
+                '/src/assets/images/product_jhola_gur_1796808141788.jpg',
+                '/src/assets/images/product_ajwa_dates_1796808131960.jpg',
+                '/src/assets/images/product_medjool_dates_1796808134355.jpg',
+                '/src/assets/images/product_patali_gur_1796808134229.jpg',
+              ].includes(newImg)
+                ? newImg
+                : ''
+            }
+            onChange={(e) => {
+              if (e.target.value) setNewImg(e.target.value);
+            }}
             className="px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
           >
+            <option value="">Custom Image URL...</option>
             <option value="/src/assets/images/hero_kinboni_heritage_1796808134807.jpg">Hero Heritage Still Life</option>
             <option value="/src/assets/images/product_heritage_combo_1796808134764.jpg">Heritage Gift Box</option>
             <option value="/src/assets/images/product_jhola_gur_1796808141788.jpg">Khejurer Jhola Gur</option>
             <option value="/src/assets/images/product_ajwa_dates_1796808131960.jpg">Select Ajwa Dates</option>
+            <option value="/src/assets/images/product_medjool_dates_1796808134355.jpg">Jumbo Medjool Dates</option>
+            <option value="/src/assets/images/product_patali_gur_1796808134229.jpg">Nolen Patali Gur</option>
           </select>
+          <input
+            type="text"
+            required
+            value={newImg}
+            onChange={(e) => setNewImg(e.target.value)}
+            placeholder="Image URL (/uploads/... or https://...)"
+            className="sm:col-span-2 px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+          />
           <input
             type="text"
             required
             value={newTitleEn}
             onChange={(e) => setNewTitleEn(e.target.value)}
-            placeholder="Banner Headline (EN)"
-            className="px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+            placeholder="Heading (English)"
+            className="sm:col-span-2 px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
           />
           <input
             type="text"
             value={newTitleBn}
             onChange={(e) => setNewTitleBn(e.target.value)}
-            placeholder="শিরোনাম (BN)"
+            placeholder="শিরোনাম (বাংলা)"
+            className="sm:col-span-2 px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+          />
+          <input
+            type="text"
+            value={newSubtitleEn}
+            onChange={(e) => setNewSubtitleEn(e.target.value)}
+            placeholder="Description (English)"
+            className="sm:col-span-2 px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+          />
+          <input
+            type="text"
+            value={newSubtitleBn}
+            onChange={(e) => setNewSubtitleBn(e.target.value)}
+            placeholder="বিবরণ (বাংলা)"
+            className="sm:col-span-2 px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+          />
+          <input
+            type="text"
+            value={newCtaLabelEn}
+            onChange={(e) => setNewCtaLabelEn(e.target.value)}
+            placeholder="CTA Label (EN)"
             className="px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
           />
-          <button
-            type="submit"
-            className="px-4 py-2 bg-[#1A3623] text-white font-semibold rounded-lg"
-          >
-            Add Banner
-          </button>
+          <input
+            type="text"
+            value={newCtaLabelBn}
+            onChange={(e) => setNewCtaLabelBn(e.target.value)}
+            placeholder="বাটন টেক্সট (BN)"
+            className="px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+          />
+          <input
+            type="text"
+            value={newCtaLink}
+            onChange={(e) => setNewCtaLink(e.target.value)}
+            placeholder="CTA Link (e.g. /shop)"
+            className="px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+          />
+          <div className="flex items-center gap-3">
+            <input
+              type="number"
+              aria-label="Sort order"
+              value={newSortOrder}
+              onChange={(e) => setNewSortOrder(Number(e.target.value))}
+              placeholder="Order"
+              className="w-20 px-2.5 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg"
+            />
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={newIsActive}
+                onChange={(e) => setNewIsActive(e.target.checked)}
+              />
+              <span>Active</span>
+            </label>
+            <button
+              type="submit"
+              className="ml-auto px-4 py-2 bg-[#1A3623] text-white font-semibold rounded-lg"
+            >
+              {editingBannerId !== null ? 'Save Slide' : 'Add Slide'}
+            </button>
+          </div>
         </form>
         <div className="divide-y divide-neutral-100 dark:divide-neutral-800 text-xs">
           {banners.map((b) => (
             <div key={b.id} className="py-3 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <img src={b.imageUrl} alt={b.titleEn} className="w-16 h-10 rounded object-cover" />
-                <div>
-                  <p className="font-semibold">{b.titleEn}</p>
-                  <p className="text-neutral-500 uppercase">{b.placement}</p>
+              <div className="flex items-center gap-3 min-w-0">
+                <img src={b.imageUrl} alt={b.titleEn} className="w-16 h-10 rounded object-cover shrink-0" />
+                <div className="min-w-0">
+                  <p className="font-semibold truncate">{b.titleEn}</p>
+                  <p className="text-neutral-500 uppercase">
+                    {b.placement} · #{b.sortOrder} · {b.isActive ? 'Active' : 'Hidden'} · {b.ctaLink}
+                  </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  await apiRequest(`/api/admin/banners/${b.id}`, { method: 'DELETE' });
-                  await loadAll();
-                  onDataChanged();
-                }}
-                aria-label={`Delete banner ${b.titleEn}`}
-                className="text-red-600 p-1.5"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => startEditBanner(b)}
+                  aria-label={`Edit banner ${b.titleEn}`}
+                  className="text-neutral-600 hover:text-neutral-900 p-1.5"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiRequest(`/api/admin/banners/${b.id}`, { method: 'DELETE' });
+                    await loadAll();
+                    onDataChanged();
+                  }}
+                  aria-label={`Delete banner ${b.titleEn}`}
+                  className="text-red-600 p-1.5"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

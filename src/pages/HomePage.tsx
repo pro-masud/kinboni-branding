@@ -31,6 +31,7 @@ export const HomePage: React.FC = () => {
     navigate,
     lang,
     settings,
+    banners,
     products,
     reviews,
     notify,
@@ -227,7 +228,13 @@ export const HomePage: React.FC = () => {
     <main className="bg-[#F6FAF0] text-[#072516]">
       {/* 1. FULL-VIEWPORT INTERACTIVE HERO SHOWCASE SLIDER (Video 00:00 - 00:22) */}
       {sections?.showHero !== false && (
-        <HeroShowcaseSlider products={products} lang={lang} navigate={navigate} />
+        <HeroShowcaseSlider
+          products={products}
+          banners={banners}
+          settings={settings}
+          lang={lang}
+          navigate={navigate}
+        />
       )}
 
       {/* 2. ORDER DIRECTLY SECTION WITH RETAIL / GIFT BULK TOGGLE + 3 STEPS (Video 00:22 - 00:24) */}

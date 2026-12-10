@@ -248,6 +248,14 @@ export interface FaqItem {
   answerBn: string;
 }
 
+export interface HeroSliderSettings {
+  autoplay: boolean;
+  autoplayDelayMs: number;
+  transitionEffect: 'fade' | 'slide';
+  showArrows: boolean;
+  showPagination: boolean;
+}
+
 export interface SiteSettingsDTO {
   businessNameEn: string;
   businessNameBn: string;
@@ -285,6 +293,7 @@ export interface SiteSettingsDTO {
     showFaq: boolean;
     showNewsletter: boolean;
   };
+  heroSlider?: HeroSliderSettings;
   brandStory: {
     titleEn: string;
     titleBn: string;

@@ -1,12 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import type { ProductDTO } from '../types/ecommerce.ts';
+
+import type { BannerDTO, HeroSliderSettings, ProductDTO, SiteSettingsDTO } from '../types/ecommerce.ts';
 import { formatBdt, getEffectivePriceBdt } from '../lib/commerce.ts';
 import { pickLang } from '../lib/i18n.ts';
 
 interface HeroShowcaseSliderProps {
-  products: ProductDTO[];
+  products?: ProductDTO[];
+  banners?: BannerDTO[];
+  settings?: SiteSettingsDTO | null;
   lang: 'en' | 'bn';
   navigate: (path: string) => void;
 }
@@ -20,7 +24,8 @@ interface HeroSlideItem {
   shortBn: string;
   descEn: string;
   descBn: string;
-  price: number;
+  price: number | null;
+  ctaLink: string;
   imageUrl: string;
 }
 
@@ -35,6 +40,7 @@ const DEFAULT_HERO_SLIDES: HeroSlideItem[] = [
     descEn: 'Soft, dark mahogany Madinah dates with balanced natural sweetness and rich velvety texture.',
     descBn: 'মদিনার বাছাইকৃত নরম, গাঢ় বাদামি আজওয়া খেজুর — প্রাকৃতিক মিষ্টতা ও খাঁটি স্বাদের অনন্য সমন্বয়।',
     price: 790,
+    ctaLink: '/product/select-ajwa-dates',
     imageUrl: '/src/assets/images/product_ajwa_dates_1796808131960.jpg',
   },
   {
@@ -47,6 +53,7 @@ const DEFAULT_HERO_SLIDES: HeroSlideItem[] = [
     descEn: 'Plump amber-brown dates celebrated for honeyed caramel softness and generous bite.',
     descBn: 'বড় ও রসালো প্রিমিয়াম মেডজুল খেজুর — প্রাকৃতিক ক্যারামেল স্বাদ ও নরম টেক্সচারের জন্য সেরা।',
     price: 920,
+    ctaLink: '/product/jumbo-medjool-dates',
     imageUrl: '/src/assets/images/product_medjool_dates_1796808134355.jpg',
   },
   {
@@ -59,6 +66,7 @@ const DEFAULT_HERO_SLIDES: HeroSlideItem[] = [
     descEn: 'Slow-reduced winter date palm nectar from Jashore — silky, fragrant, and 100% unrefined.',
     descBn: 'যশোরের শীতকালীন খাঁটি খেজুরের রস থেকে তৈরি সুগন্ধি ঝোলা গুড় — শতভাগ কেমিক্যালমুক্ত।',
     price: 540,
+    ctaLink: '/product/traditional-jhola-gur',
     imageUrl: '/src/assets/images/product_jhola_gur_1796808141788.jpg',
   },
   {
@@ -71,6 +79,7 @@ const DEFAULT_HERO_SLIDES: HeroSlideItem[] = [
     descEn: 'Aromatic artisan-molded golden-amber date palm jaggery crafted in small winter batches.',
     descBn: 'গ্রামীণ ঐতিহ্যে তৈরি খাঁটি নলেন পাটালি গুড় — পিঠা, পায়েস ও প্রতিদিনের খাঁটি স্বাদের জন্য।',
     price: 580,
+    ctaLink: '/product/nolen-patali-gur',
     imageUrl: '/src/assets/images/product_patali_gur_1796808134229.jpg',
   },
   {
@@ -83,9 +92,20 @@ const DEFAULT_HERO_SLIDES: HeroSlideItem[] = [
     descEn: 'Our curated family gift box pairing Select Ajwa Dates with pure Jashore Patali & Jhola Gur.',
     descBn: 'প্রিমিয়াম আজওয়া খেজুর ও খাঁটি যশোরের খেজুরের গুড়ের বিশেষ ফ্যামিলি গিফট কম্বো প্যাক।',
     price: 1850,
+    ctaLink: '/product/kinboni-heritage-combo',
     imageUrl: '/src/assets/images/product_heritage_combo_1796808134764.jpg',
   },
 ];
+
+const DEFAULT_HERO_CONFIG: HeroSliderSettings = {
+  autoplay: true,
+  autoplayDelayMs: 6500,
+  transitionEffect: 'fade',
+  showArrows: false,
+  showPagination: true,
+};
+
+const ORBIT_ARC_DEG = 42;
 
 function formatSlideNum(index: number, lang: 'en' | 'bn'): string {
   const padded = String(index + 1).padStart(2, '0');
@@ -94,61 +114,104 @@ function formatSlideNum(index: number, lang: 'en' | 'bn'): string {
   return padded.replace(/\d/g, (d) => bnDigits[Number(d)] || d);
 }
 
-const SLIDE_DURATION_MS = 5200;
-
 export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
   products,
+  banners,
+  settings,
   lang,
   navigate,
 }) => {
-  const slides = useMemo<HeroSlideItem[]>(() => {
-    if (!products || products.length === 0) return DEFAULT_HERO_SLIDES;
-    return products.slice(0, 5).map((p) => {
-      const defVar = p.variants.find((v) => v.isDefault && v.isActive) || p.variants[0];
-      const price = getEffectivePriceBdt(
-        defVar?.regularPriceBdt ?? p.basePriceBdt,
-        defVar?.discountPriceBdt ?? p.discountPriceBdt
-      );
-      const shortEn = p.slug.includes('ajwa')
-        ? 'Ajwa Dates'
-        : p.slug.includes('medjool')
-        ? 'Medjool'
-        : p.slug.includes('jhola')
-        ? 'Jhola Gur'
-        : p.slug.includes('patali')
-        ? 'Patali Gur'
-        : p.slug.includes('combo')
-        ? 'Heritage Combo'
-        : p.nameEn.split(' ').slice(0, 2).join(' ');
-      const shortBn = p.slug.includes('ajwa')
-        ? 'আজওয়া'
-        : p.slug.includes('medjool')
-        ? 'মেডজুল'
-        : p.slug.includes('jhola')
-        ? 'ঝোলা গুড়'
-        : p.slug.includes('patali')
-        ? 'পাটালি গুড়'
-        : p.slug.includes('combo')
-        ? 'কম্বো প্যাক'
-        : p.nameBn.split(' ').slice(0, 2).join(' ');
+  const heroConfig: HeroSliderSettings = {
+    ...DEFAULT_HERO_CONFIG,
+    ...(settings?.heroSlider ?? {}),
+  };
 
-      return {
-        id: p.id,
-        slug: p.slug,
-        nameEn: p.nameEn,
-        nameBn: p.nameBn,
-        shortEn,
-        shortBn,
-        descEn: p.shortDescEn,
-        descBn: p.shortDescBn,
-        price,
-        imageUrl: p.images.find((i) => i.isPrimary)?.url || p.images[0]?.url || DEFAULT_HERO_SLIDES[0].imageUrl,
-      };
-    });
-  }, [products]);
+  const activeHeroBanner = useMemo(() => {
+    const list = (banners ?? [])
+      .filter((b) => b.placement === 'hero' && b.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+    return list[0] || null;
+  }, [banners]);
+
+  const slides = useMemo<HeroSlideItem[]>(() => {
+    if (products && products.length > 0) {
+      return products.slice(0, 5).map((p) => {
+        const defVar = p.variants.find((v) => v.isDefault && v.isActive) || p.variants[0];
+        const price = getEffectivePriceBdt(
+          defVar?.regularPriceBdt ?? p.basePriceBdt,
+          defVar?.discountPriceBdt ?? p.discountPriceBdt
+        );
+        const shortEn = p.slug.includes('ajwa')
+          ? 'Ajwa Dates'
+          : p.slug.includes('medjool')
+          ? 'Medjool'
+          : p.slug.includes('jhola')
+          ? 'Jhola Gur'
+          : p.slug.includes('patali')
+          ? 'Patali Gur'
+          : p.slug.includes('combo')
+          ? 'Heritage Combo'
+          : p.nameEn.split(' ').slice(0, 2).join(' ');
+        const shortBn = p.slug.includes('ajwa')
+          ? 'আজওয়া'
+          : p.slug.includes('medjool')
+          ? 'মেডজুল'
+          : p.slug.includes('jhola')
+          ? 'ঝোলা গুড়'
+          : p.slug.includes('patali')
+          ? 'পাটালি গুড়'
+          : p.slug.includes('combo')
+          ? 'কম্বো প্যাক'
+          : p.nameBn.split(' ').slice(0, 2).join(' ');
+
+        return {
+          id: p.id,
+          slug: p.slug,
+          nameEn: p.nameEn,
+          nameBn: p.nameBn,
+          shortEn,
+          shortBn,
+          descEn: p.shortDescEn,
+          descBn: p.shortDescBn,
+          price,
+          ctaLink: `/product/${p.slug}`,
+          imageUrl:
+            p.images.find((i) => i.isPrimary)?.url ||
+            p.images[0]?.url ||
+            DEFAULT_HERO_SLIDES[0].imageUrl,
+        };
+      });
+    }
+
+    const heroBanners = (banners ?? [])
+      .filter((b) => b.placement === 'hero' && b.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+
+    if (heroBanners.length >= 2) {
+      return heroBanners.slice(0, 5).map((b) => ({
+        id: b.id,
+        slug: b.ctaLink.replace(/^\/product\//, '') || 'shop',
+        nameEn: b.titleEn,
+        nameBn: b.titleBn || b.titleEn,
+        shortEn: b.titleEn.split(' ').slice(0, 2).join(' '),
+        shortBn: (b.titleBn || b.titleEn).split(' ').slice(0, 2).join(' '),
+        descEn: b.subtitleEn || DEFAULT_HERO_SLIDES[0].descEn,
+        descBn: b.subtitleBn || DEFAULT_HERO_SLIDES[0].descBn,
+        price: null,
+        ctaLink: b.ctaLink || '/shop',
+        imageUrl: b.imageUrl || DEFAULT_HERO_SLIDES[0].imageUrl,
+      }));
+    }
+
+    return DEFAULT_HERO_SLIDES;
+  }, [products, banners]);
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
+
+  const leftCopyRef = useRef<HTMLDivElement | null>(null);
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  const touchStartX = useRef<number | null>(null);
 
   const safeIdx = activeIdx % slides.length;
   const activeSlide = slides[safeIdx];
@@ -161,66 +224,121 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
     [slides.length]
   );
 
-  // Smooth continuous auto-slide matching the user's video cadence (pauses gently while hovering tabs/card)
+  // Shortest-path circular offset for 42-degree orbital arc (tawhidautoricemill.com)
+  const getCircularOffset = (idx: number): number => {
+    let offset = (idx - safeIdx + slides.length) % slides.length;
+    if (offset > slides.length / 2) offset -= slides.length;
+    return offset;
+  };
+
+  // Auto-advance timer (respects Admin autoplay & delay + prefers-reduced-motion)
   useEffect(() => {
-    if (slides.length <= 1 || paused) return;
-    const timer = window.setInterval(() => {
+    if (!heroConfig.autoplay || slides.length <= 1 || paused) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const delay = Math.max(2500, heroConfig.autoplayDelayMs);
+    const timer = window.setTimeout(() => {
       setActiveIdx((prev) => (prev + 1) % slides.length);
-    }, SLIDE_DURATION_MS);
-    return () => window.clearInterval(timer);
-  }, [slides.length, paused]);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [heroConfig.autoplay, heroConfig.autoplayDelayMs, slides.length, paused, safeIdx]);
+
+  // GSAP entrance animation for hero left copy
+  useEffect(() => {
+    if (!leftCopyRef.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const items = leftCopyRef.current.querySelectorAll('[data-hero-anim]');
+    if (!items.length) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        items,
+        { opacity: 0, y: 22 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.85,
+          stagger: 0.08,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+        }
+      );
+    }, leftCopyRef);
+
+    return () => ctx.revert();
+  }, [lang]);
+
+  // Keep mobile horizontal tab strip scrolled to active tab
+  useEffect(() => {
+    const container = tabListRef.current;
+    if (!container || container.scrollWidth <= container.clientWidth + 1) return;
+    const activeTab = container.children[safeIdx] as HTMLElement | undefined;
+    if (!activeTab) return;
+    const cRect = container.getBoundingClientRect();
+    const tRect = activeTab.getBoundingClientRect();
+    const targetLeft = Math.max(
+      0,
+      Math.min(
+        container.scrollWidth - container.clientWidth,
+        container.scrollLeft + tRect.left - cRect.left - (cRect.width - tRect.width) / 2
+      )
+    );
+    if (Math.abs(container.scrollLeft - targetLeft) > 2) {
+      container.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    }
+  }, [safeIdx]);
 
   return (
     <section
+      id="home"
       aria-label={lang === 'bn' ? 'কিনবনি প্রিমিয়াম পণ্য স্লাইডার' : 'KINBONI featured harvest slider'}
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight') selectSlide(safeIdx + 1);
         if (e.key === 'ArrowLeft') selectSlide(safeIdx - 1);
       }}
-      className="relative overflow-hidden border-b border-[#0B3520]/10 -mt-[66px] sm:-mt-[74px] pt-[84px] sm:pt-[98px] pb-8 sm:pb-11 min-h-[calc(100svh)] flex flex-col justify-between"
-      style={{
-        background:
-          'radial-gradient(ellipse 60% 70% at 62% 40%, #ffffff 0%, #eef7e4 42%, #d5eac0 78%, #c3e0a8 100%)',
-      }}
+      className="bg-hero relative isolate overflow-hidden text-[#072516] border-b border-[#0B3520]/10 -mt-[66px] sm:-mt-[74px] pt-[108px] sm:pt-[118px] pb-10 lg:pb-12 min-h-[100svh] lg:min-h-[88svh] flex flex-col justify-between"
     >
-      {/* Subtle Masked Natural Horizon Texture along bottom 42% (exactly like the reference video) */}
+      {/* Subtle Masked Natural Horizon Texture along bottom 40% (tawhidautoricemill.com) */}
       <img
-        src="/src/assets/images/hero_kinboni_heritage_1796808134807.jpg"
+        src={activeHeroBanner?.imageUrl || '/src/assets/images/hero_kinboni_heritage_1796808134807.jpg'}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 h-[42%] w-full object-cover object-bottom opacity-[0.18] mix-blend-multiply [mask-image:linear-gradient(to_top,#000_12%,transparent_100%)]"
+        decoding="async"
+        className="pointer-events-none select-none absolute inset-x-0 bottom-0 -z-10 h-[40%] w-full object-cover object-bottom opacity-[0.25] mix-blend-multiply [mask-image:linear-gradient(to_top,#000_10%,transparent_100%)]"
       />
 
       {/* Soft Sunlit Ambient Glows */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 -left-24 w-[440px] h-[440px] rounded-full bg-[#B5D89B]/40 blur-3xl"
+        className="soft-glow pointer-events-none absolute -left-40 top-10 -z-10 h-[34rem] w-[34rem] rounded-full bg-[#B5D89B]/45"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/4 right-1/4 w-[380px] h-[380px] rounded-full bg-white/65 blur-3xl"
+        className="soft-glow pointer-events-none absolute -right-32 top-1/3 -z-10 h-[30rem] w-[30rem] rounded-full bg-[#E3C57F]/25"
       />
 
-      <div className="relative z-10 w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 flex-1 flex flex-col justify-center">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
+      <div className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 flex-1 flex flex-col justify-center">
+        <div className="grid items-center gap-6 lg:grid-cols-12 lg:gap-8">
           {/* Left Column: Editorial Headline + Gold Pill CTAs + Gold Diamond Highlights */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-6 space-y-6"
-          >
-            <div className="inline-flex items-center gap-3 text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.16em] text-[#4C6640]">
+          <div ref={leftCopyRef} className="lg:col-span-5 flex flex-col">
+            <div
+              data-hero-anim
+              className="inline-flex items-center gap-3 text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.16em] text-[#4C6640]"
+            >
               <span className="w-8 h-[1.5px] bg-[#C9A14A]" />
               <span>
-                {lang === 'bn'
-                  ? 'কিনবনি™ খাঁটি ঐতিহ্যবাহী খাবার'
-                  : 'KINBONI™ PURE & NATURAL'}
+                {lang === 'bn' ? 'কিনবনি™ খাঁটি ঐতিহ্যবাহী খাবার' : 'KINBONI™ PURE & NATURAL'}
               </span>
             </div>
 
-            <h1 className="font-serif-display font-normal text-[44px] sm:text-[58px] lg:text-[66px] leading-[1.06] tracking-[-0.02em] text-[#072516]">
-              {lang === 'bn' ? (
+            <h1
+              data-hero-anim
+              className="mt-5 sm:mt-6 font-serif-display font-light text-[42px] min-[480px]:text-[50px] sm:text-[62px] lg:text-[66px] xl:text-[74px] leading-[1.03] tracking-[-0.03em] text-[#072516]"
+            >
+              {activeHeroBanner ? (
+                pickLang(lang, activeHeroBanner.titleEn, activeHeroBanner.titleBn)
+              ) : lang === 'bn' ? (
                 <>
                   পছন্দের <em className="not-italic text-[#765A17]">খাঁটি স্বাদ</em>
                   <br />
@@ -235,20 +353,39 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
               )}
             </h1>
 
-            <p className="text-[15.5px] sm:text-[17.5px] text-[#284735]/90 leading-[1.6] max-w-[480px]">
-              {lang === 'bn'
+            <p
+              data-hero-anim
+              className="mt-5 max-w-md text-[15.5px] sm:text-[17.5px] leading-[1.7] text-[#284735]/85"
+            >
+              {activeHeroBanner && (activeHeroBanner.subtitleEn || activeHeroBanner.subtitleBn)
+                ? pickLang(
+                    lang,
+                    activeHeroBanner.subtitleEn || '',
+                    activeHeroBanner.subtitleBn || activeHeroBanner.subtitleEn || ''
+                  )
+                : lang === 'bn'
                 ? 'মদিনার বাছাইকৃত প্রিমিয়াম খেজুর, যশোরের খাঁটি শীতকালীন খেজুরের গুড় ও ফ্যামিলি কম্বো। পাঁচটি বাছাইকৃত স্বাদ, একটিই মান।'
                 : 'Hand-selected Madinah Dates, authentic winter Jashore Khejurer Gur, and curated heritage combos. Five signature selections, one pure standard.'}
             </p>
 
             {/* Signature Gold & Outlined Pill Buttons */}
-            <div className="flex flex-wrap items-center gap-3.5 pt-1">
+            <div data-hero-anim className="mt-7 sm:mt-8 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => navigate('/shop')}
-                className="group inline-flex items-center gap-3 pl-7 pr-2 py-2 rounded-full bg-[#C9A14A] hover:bg-[#E3C57F] text-[#072516] text-[15px] font-semibold tracking-wide transition-all duration-300 shadow-[0_16px_34px_-16px_rgba(201,161,74,0.9)] whitespace-nowrap"
+                onClick={() => navigate(activeHeroBanner?.ctaLink || '/shop')}
+                className="group inline-flex items-center gap-3 pl-7 pr-2 py-2 rounded-full bg-[#C9A14A] hover:bg-[#E3C57F] text-[#072516] text-[15px] font-semibold tracking-wide transition-all duration-300 shadow-[0_16px_34px_-16px_rgba(201,161,74,0.9)] cursor-pointer whitespace-nowrap"
               >
-                <span>{lang === 'bn' ? 'অর্ডার করুন' : 'Order now'}</span>
+                <span>
+                  {activeHeroBanner && (activeHeroBanner.ctaLabelEn || activeHeroBanner.ctaLabelBn)
+                    ? pickLang(
+                        lang,
+                        activeHeroBanner.ctaLabelEn || 'Order now',
+                        activeHeroBanner.ctaLabelBn || 'অর্ডার করুন'
+                      )
+                    : lang === 'bn'
+                    ? 'অর্ডার করুন'
+                    : 'Order now'}
+                </span>
                 <span className="w-10 h-10 rounded-full bg-[#072516]/10 flex items-center justify-center">
                   <ArrowUpRight className="w-4 h-4 text-[#072516] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </span>
@@ -261,169 +398,225 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                   if (el) el.scrollIntoView({ behavior: 'smooth' });
                   else navigate('/shop');
                 }}
-                className="px-7 py-3.5 rounded-full border border-[#0B3520]/15 text-[#0B3520] hover:border-[#165233] hover:bg-[#0B3520]/[0.04] text-[15px] font-semibold tracking-wide transition-all duration-300 whitespace-nowrap"
+                className="px-7 py-3 sm:py-3.5 rounded-full border border-[#0B3520]/15 text-[#0B3520] hover:border-[#165233] hover:bg-[#0B3520]/[0.04] text-[15px] font-semibold tracking-wide transition-all duration-300 cursor-pointer whitespace-nowrap"
               >
                 {lang === 'bn' ? 'পণ্যগুলো দেখুন' : 'Explore varieties'}
               </button>
             </div>
 
             {/* Gold Diamond Highlights */}
-            <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 text-[13.5px] font-medium text-[#165233]/85">
-              <li className="inline-flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rotate-45 bg-[#C9A14A]" aria-hidden="true" />
+            <ul
+              data-hero-anim
+              className="mt-8 sm:mt-9 flex flex-wrap gap-x-5 gap-y-2 text-[13px] sm:text-[14px] font-medium text-[#165233]/80"
+            >
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rotate-45 bg-[#C9A14A]" aria-hidden="true" />
                 <span>{lang === 'bn' ? '১০০% খাঁটি ও প্রাকৃতিক' : '100% Pure & Natural'}</span>
               </li>
-              <li className="inline-flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rotate-45 bg-[#C9A14A]" aria-hidden="true" />
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rotate-45 bg-[#C9A14A]" aria-hidden="true" />
                 <span>{lang === 'bn' ? 'ক্যাশ অন ডেলিভারি' : 'Cash on Delivery'}</span>
               </li>
-              <li className="inline-flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rotate-45 bg-[#C9A14A]" aria-hidden="true" />
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rotate-45 bg-[#C9A14A]" aria-hidden="true" />
                 <span>{lang === 'bn' ? '৬৪ জেলায় হোম ডেলিভারি' : '64 Districts Delivery'}</span>
               </li>
             </ul>
-          </motion.div>
+          </div>
 
-          {/* Right Column: Clean Serene Orbital Showcase (No Cluttered Arrows — Pure Cross-Dissolve + Float like the video!) */}
-          <div
+          {/* Right Column: Exact 42deg Circular Orbital Arc Showcase (tawhidautoricemill.com) */}
+          <motion.div
+            initial={{ scale: 0.97 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
-            className="lg:col-span-6 relative flex items-center justify-center pt-4 pb-12 sm:pb-8"
+            onTouchStart={(e) => {
+              touchStartX.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (touchStartX.current === null) return;
+              const diff = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+              touchStartX.current = null;
+              if (Math.abs(diff) > 36) {
+                selectSlide(diff < 0 ? safeIdx + 1 : safeIdx - 1);
+              }
+            }}
+            className="relative mx-auto mt-4 aspect-square w-full max-w-[26rem] [container-type:inline-size] sm:max-w-[34rem] lg:col-span-7 lg:mt-0 lg:max-w-[43rem]"
           >
             {/* Giant Subtle Italic Serif Brand Watermark behind Circle */}
             <span
               aria-hidden="true"
-              className="pointer-events-none select-none font-serif-display italic font-light text-[96px] sm:text-[148px] lg:text-[174px] leading-none text-[#765A17]/[0.14] absolute -top-6 sm:-top-11 left-1/2 -translate-x-1/2 tracking-tight whitespace-nowrap"
+              lang="en"
+              className="text-brand-watermark pointer-events-none select-none absolute inset-x-0 top-[-3%] whitespace-nowrap pr-[4%] text-center font-serif-display text-[32cqw] font-semibold italic leading-none tracking-[-0.04em]"
             >
               Kinboni
             </span>
 
-            {/* Circular Orbital Spotlight Stage */}
-            <div className="relative w-[260px] h-[260px] sm:w-[410px] sm:h-[410px] lg:w-[460px] lg:h-[460px] flex items-center justify-center">
-              {/* Continuously Orbiting Dashed Outer Ring + Glowing Gold Bead (exact video motion!) */}
-              <motion.div
-                aria-hidden="true"
-                animate={{ rotate: 360 }}
-                transition={{ duration: 36, repeat: Infinity, ease: 'linear' }}
-                className="pointer-events-none absolute -inset-4 sm:-inset-6 rounded-full border border-dashed border-[#0B3520]/20"
-              >
-                <span className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-3 rounded-full bg-gradient-to-br from-[#E3C57F] to-[#9A6F22] shadow-[0_0_12px_rgba(201,161,74,0.9)]" />
-                <span className="absolute bottom-[18%] left-[4%] w-2 h-2 rounded-full bg-[#C9A14A]/75" />
-              </motion.div>
+            {/* Circular Stage Disc (Visible glowing cream-mint halo around the big product circle) */}
+            <div
+              aria-hidden="true"
+              className="bg-stage-disc absolute left-[12%] right-[12%] top-[14%] aspect-square rounded-full shadow-[inset_0_-30px_60px_-30px_rgba(31,100,64,0.25),0_40px_80px_-40px_rgba(11,53,32,0.45)] ring-1 ring-[#C9A14A]/45"
+            />
 
-              {/* Soft Luminous Mint-White Disc + Silky Overlapping Cross-Dissolve Product Slides */}
-              <button
-                type="button"
-                onClick={() => selectSlide(safeIdx + 1)}
-                aria-label={lang === 'bn' ? 'পরবর্তী পণ্য দেখুন' : 'View next featured product'}
-                className="relative w-full h-full rounded-full p-3 bg-gradient-to-br from-white/75 via-[#EEF7E4]/75 to-[#C7E1B2]/65 border border-white/85 shadow-[0_30px_70px_-24px_rgba(11,53,32,0.24)] overflow-hidden cursor-pointer group"
-              >
-                <AnimatePresence initial={false} mode="sync">
-                  <motion.div
-                    key={activeSlide.id}
-                    initial={{ opacity: 0, scale: 0.92, y: 18 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 1.05, y: -14 }}
-                    transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute inset-3 rounded-full overflow-hidden"
+            {/* Continuously Orbiting Dashed Outer Ring + Glowing Gold Bead (exact tawhidautoricemill.com) */}
+            <div
+              aria-hidden="true"
+              className="animate-spin-slow pointer-events-none absolute left-[8%] right-[8%] top-[10%] aspect-square rounded-full border border-dashed border-[#C9A14A]/50"
+            >
+              <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-[#C9A14A] shadow-[0_0_0_4px_rgba(227,197,127,0.35)]" />
+            </div>
+
+            {/* Soft Oval Drop Shadow below Circle */}
+            <div
+              aria-hidden="true"
+              className="soft-glow pointer-events-none absolute bottom-[5%] left-1/2 h-7 w-[52%] -translate-x-1/2 rounded-[50%] bg-[#072516]/25"
+            />
+
+            {/* Full-Size Circular Product Discs Rotating on 42deg Orbital Arc */}
+            {slides.map((slide, idx) => {
+              const offset = getCircularOffset(idx);
+              const isActive = offset === 0;
+              return (
+                <motion.div
+                  key={slide.id}
+                  aria-hidden={!isActive}
+                  onClick={() => isActive && selectSlide(safeIdx + 1)}
+                  className="absolute left-[14.5%] right-[14.5%] top-[16.5%] aspect-square rounded-full overflow-hidden cursor-pointer ring-2 ring-white/90 shadow-[0_28px_60px_-20px_rgba(11,53,32,0.45)]"
+                  style={{
+                    transformOrigin: '50% 170%',
+                    zIndex: isActive ? 2 : 1,
+                    pointerEvents: isActive ? 'auto' : 'none',
+                  }}
+                  initial={false}
+                  animate={{
+                    rotate: offset * ORBIT_ARC_DEG,
+                    opacity: isActive ? 1 : 0,
+                    scale: isActive ? 1 : 0.8,
+                  }}
+                  transition={{
+                    duration: 1.15,
+                    ease: [0.65, 0, 0.35, 1],
+                    opacity: {
+                      duration: isActive ? 0.6 : 0.8,
+                      delay: isActive ? 0.05 : 0.1,
+                    },
+                  }}
+                >
+                  <motion.img
+                    src={slide.imageUrl}
+                    alt={isActive ? pickLang(lang, slide.nameEn, slide.nameBn) : ''}
+                    loading="eager"
+                    fetchPriority={idx === 0 ? 'high' : 'low'}
+                    decoding={idx === 0 ? 'sync' : 'async'}
+                    referrerPolicy="no-referrer"
+                    animate={isActive ? { y: [0, -8, 0], scale: [1.02, 1.05, 1.02] } : { y: 0, scale: 1.02 }}
+                    transition={
+                      isActive
+                        ? { duration: 6, repeat: Infinity, ease: 'easeInOut' }
+                        : { duration: 0.3 }
+                    }
+                    className="h-full w-full object-cover object-center"
+                  />
+
+                  {/* Subtle inner glass rim highlight */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_2px_14px_rgba(255,255,255,0.45),inset_0_-14px_28px_rgba(7,37,22,0.2)]"
+                  />
+                </motion.div>
+              );
+            })}
+
+            {/* Floating Crisp White Product Info Card (tawhidautoricemill.com) */}
+            <div
+              data-testid="hero-floating-card"
+              aria-live="polite"
+              className="absolute -bottom-[3%] right-0 z-10 hidden w-60 sm:block lg:-right-4 xl:w-64"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={`${activeSlide.id}-${lang}`}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8, transition: { duration: 0.18 } }}
+                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  className="rounded-2xl bg-white/[0.93] backdrop-blur-md p-5 shadow-[0_24px_50px_-28px_rgba(11,53,32,0.55)] ring-1 ring-[#0B3520]/[0.07]"
+                >
+                  <p className="flex items-center justify-between text-xs font-semibold text-[#765A17]">
+                    <span lang="en">KINBONI™</span>
+                    <span data-testid="hero-slide-counter" className="font-mono tabular-nums">
+                      {formatSlideNum(safeIdx, lang)} / {formatSlideNum(slides.length - 1, lang)}
+                    </span>
+                  </p>
+                  <h2
+                    data-testid="hero-slide-title"
+                    className="mt-1.5 font-serif-display text-[1.65rem] font-normal leading-tight text-[#072516]"
                   >
-                    <img
-                      src={activeSlide.imageUrl}
-                      alt={pickLang(lang, activeSlide.nameEn, activeSlide.nameBn)}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover scale-[1.03] transition-transform duration-700 group-hover:scale-[1.06]"
-                    />
-                  </motion.div>
-                </AnimatePresence>
-              </button>
-
-              {/* Floating Crisp White Product Info Card (Zero-Flash Smooth Cross-Fade matching video 00:03 -> 00:04 -> 00:17) */}
-              <div
-                data-testid="hero-floating-card"
-                className="absolute -bottom-11 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:-bottom-5 sm:-right-7 w-[274px] sm:w-[305px] bg-white/96 backdrop-blur-md rounded-[1.5rem] border border-white shadow-[0_22px_50px_-16px_rgba(7,37,22,0.18)] p-4 sm:p-5 z-30 overflow-hidden"
-              >
-                <div className="flex items-center justify-between text-[11.5px] font-semibold mb-2">
-                  <span className="text-[#765A17] tracking-wide">KINBONI™</span>
-                  <span
-                    data-testid="hero-slide-counter"
-                    className="font-mono tabular-nums text-[#355442]"
-                  >
-                    {formatSlideNum(safeIdx, lang)} / {formatSlideNum(slides.length - 1, lang)}
-                  </span>
-                </div>
-
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.div
-                    key={`${activeSlide.id}-${lang}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                    className="space-y-2.5"
-                  >
-                    <h2
-                      data-testid="hero-slide-title"
-                      className="font-serif-display font-normal text-[21px] sm:text-[24px] text-[#072516] leading-snug"
-                    >
-                      {pickLang(lang, activeSlide.nameEn, activeSlide.nameBn)}
-                    </h2>
-
-                    <p className="text-[12.5px] sm:text-[13px] text-[#355442]/90 leading-relaxed line-clamp-2 min-h-[38px]">
-                      {pickLang(lang, activeSlide.descEn, activeSlide.descBn)}
-                    </p>
-
-                    <div className="pt-2 flex items-center justify-between gap-2 border-t border-[#0B3520]/8">
-                      <span className="text-[15.5px] font-bold text-[#0B3520] tabular-nums">
+                    {pickLang(lang, activeSlide.shortEn, activeSlide.shortBn)}
+                  </h2>
+                  <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[#284735]/75">
+                    {pickLang(lang, activeSlide.descEn, activeSlide.descBn)}
+                  </p>
+                  <div className="mt-3 pt-2.5 flex items-center justify-between gap-2 border-t border-[#0B3520]/8">
+                    {activeSlide.price !== null && (
+                      <span className="text-[15px] font-bold text-[#0B3520] tabular-nums">
                         {formatBdt(activeSlide.price, lang)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/product/${activeSlide.slug}`)}
-                        className="group/btn inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#072516] hover:text-[#765A17] transition-colors"
-                      >
-                        <span>{lang === 'bn' ? 'দাম ও অর্ডার' : 'Price & order'}</span>
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/btn:translate-x-0.5" />
-                      </button>
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate(activeSlide.ctaLink)}
+                      className="group/btn ml-auto inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#072516] hover:text-[#765A17] transition-colors cursor-pointer"
+                    >
+                      <span>{lang === 'bn' ? 'দাম ও অর্ডার' : 'Price & order'}</span>
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
+                    </button>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
             </div>
-          </div>
+          </motion.div>
         </div>
 
         {/* Bottom 5-Tab Liquid-Glass Selector Dock (Exact tawhidautoricemill.com .glass-tab + gliding .glass-lens) */}
         <div
+          ref={tabListRef}
           role="tablist"
           aria-label={lang === 'bn' ? 'পণ্য নির্বাচন করুন' : 'Select featured product'}
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => setPaused(false)}
-          className="mt-16 sm:mt-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4"
+          className="no-scrollbar relative z-10 -mx-5 mt-8 flex touch-pan-x snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-2 sm:-mx-8 sm:mt-10 sm:scroll-px-8 sm:px-8 lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0"
         >
           {slides.map((slide, idx) => {
             const isSelected = idx === safeIdx;
             const numLabel = formatSlideNum(idx, lang);
             return (
-              <button
+              <motion.button
                 key={slide.id}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
                 data-testid={`hero-tab-${idx}`}
                 onClick={() => selectSlide(idx)}
-                className="glass-tab group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-[1.5rem] sm:rounded-[1.6rem] px-4 sm:px-5 py-3.5 sm:py-4 text-left cursor-pointer"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                className={`glass-tab group relative flex min-h-[84px] min-w-[9.5rem] shrink-0 snap-start items-center gap-3.5 sm:gap-4 overflow-hidden rounded-[1.6rem] px-4 sm:px-5 py-3.5 sm:py-4 text-left cursor-pointer lg:min-w-0 ${
+                  isSelected ? 'is-on' : ''
+                }`}
               >
                 {/* Gliding Warm Frosted Glass Lens on Active Tab */}
                 {isSelected && (
                   <motion.span
                     layoutId="kinboni-hero-glass-lens"
-                    transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-                    className="glass-lens absolute inset-0 rounded-[1.5rem] sm:rounded-[1.6rem]"
+                    transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+                    className="glass-lens absolute inset-0 rounded-[1.6rem]"
                   />
                 )}
                 <span
                   aria-hidden="true"
-                  className="glass-sheen pointer-events-none absolute inset-0 rounded-[1.5rem] sm:rounded-[1.6rem]"
+                  className="glass-sheen pointer-events-none absolute inset-0 rounded-[1.6rem]"
                 />
 
                 {/* Glowing Vertical Capsule Indicator */}
@@ -432,21 +625,21 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                   className={`relative h-8 w-2.5 shrink-0 rounded-full transition-all duration-500 ${
                     isSelected
                       ? 'bg-gradient-to-b from-[#E3C57F] to-[#765A17] shadow-[0_0_14px_rgba(227,197,127,0.9),inset_0_1px_0_rgba(255,255,255,0.7)]'
-                      : 'bg-white/75 group-hover:bg-white shadow-[inset_0_1px_2px_rgba(11,53,32,0.12)]'
+                      : 'bg-white/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(11,53,32,0.15)] group-hover:bg-white/85'
                   }`}
                 />
 
                 <span className="relative min-w-0">
                   <span
                     className={`block font-serif-display text-[17px] sm:text-[20px] font-light leading-tight truncate transition-colors ${
-                      isSelected ? 'text-[#072516]' : 'text-[#072516]/85 group-hover:text-[#072516]'
+                      isSelected ? 'text-[#072516]' : 'text-[#072516]/80 group-hover:text-[#072516]'
                     }`}
                   >
                     {pickLang(lang, slide.shortEn, slide.shortBn)}
                   </span>
                   <span
                     className={`mt-1 block text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.2em] tabular-nums ${
-                      isSelected ? 'text-[#765A17]' : 'text-[#284735]/75'
+                      isSelected ? 'text-[#765A17]' : 'text-[#284735]/70'
                     }`}
                   >
                     {numLabel}
@@ -455,20 +648,21 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                 </span>
 
                 {/* Glowing Gold Auto-Advance Progress Line at Bottom of Active Tab */}
-                {isSelected && !paused && (
+                {isSelected && heroConfig.autoplay && !paused && (
                   <span
                     key={`progress-${safeIdx}`}
                     aria-hidden="true"
+                    style={{ animationDuration: `${Math.max(2500, heroConfig.autoplayDelayMs)}ms` }}
                     className="hero-progress-bar absolute bottom-1.5 left-5 right-5 h-[3px] rounded-full bg-gradient-to-r from-[#765A17] via-[#E3C57F] to-[#C9A14A] shadow-[0_0_8px_rgba(227,197,127,0.85)]"
                   />
                 )}
-                {isSelected && paused && (
+                {isSelected && (!heroConfig.autoplay || paused) && (
                   <span
                     aria-hidden="true"
                     className="absolute bottom-1.5 left-5 right-5 h-[3px] rounded-full bg-gradient-to-r from-[#765A17] via-[#E3C57F] to-[#C9A14A] opacity-75"
                   />
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>

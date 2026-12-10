@@ -67,6 +67,13 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsDTO = {
     showFaq: true,
     showNewsletter: true,
   },
+  heroSlider: {
+    autoplay: true,
+    autoplayDelayMs: 6500,
+    transitionEffect: 'fade',
+    showArrows: true,
+    showPagination: true,
+  },
   brandStory: {
     titleEn: 'Rooted in Bangladeshi Food Heritage',
     titleBn: 'বাংলার ঐতিহ্যবাহী খাবারের শিকড়ে',
