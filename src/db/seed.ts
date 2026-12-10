@@ -69,7 +69,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsDTO = {
   },
   heroSlider: {
     autoplay: true,
-    autoplayDelayMs: 6500,
+    autoplayDelayMs: 4500,
     transitionEffect: 'fade',
     showArrows: true,
     showPagination: true,

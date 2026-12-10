@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import gsap from 'gsap';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 
 import type { BannerDTO, HeroSliderSettings, ProductDTO, SiteSettingsDTO } from '../types/ecommerce.ts';
 import { formatBdt, getEffectivePriceBdt } from '../lib/commerce.ts';
+import { formatSlideCounter } from '../lib/heroSlider.ts';
 import { pickLang } from '../lib/i18n.ts';
 
 interface HeroShowcaseSliderProps {
@@ -99,20 +99,13 @@ const DEFAULT_HERO_SLIDES: HeroSlideItem[] = [
 
 const DEFAULT_HERO_CONFIG: HeroSliderSettings = {
   autoplay: true,
-  autoplayDelayMs: 6500,
+  autoplayDelayMs: 4800,
   transitionEffect: 'fade',
   showArrows: false,
   showPagination: true,
 };
 
 const ORBIT_ARC_DEG = 42;
-
-function formatSlideNum(index: number, lang: 'en' | 'bn'): string {
-  const padded = String(index + 1).padStart(2, '0');
-  if (lang === 'en') return padded;
-  const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-  return padded.replace(/\d/g, (d) => bnDigits[Number(d)] || d);
-}
 
 export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
   products,
@@ -125,6 +118,11 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
     ...DEFAULT_HERO_CONFIG,
     ...(settings?.heroSlider ?? {}),
   };
+
+  const effectiveDelayMs =
+    !heroConfig.autoplayDelayMs || heroConfig.autoplayDelayMs === 6500
+      ? 4800
+      : Math.max(2500, heroConfig.autoplayDelayMs);
 
   const activeHeroBanner = useMemo(() => {
     const list = (banners ?? [])
@@ -183,33 +181,12 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
       });
     }
 
-    const heroBanners = (banners ?? [])
-      .filter((b) => b.placement === 'hero' && b.isActive)
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-
-    if (heroBanners.length >= 2) {
-      return heroBanners.slice(0, 5).map((b) => ({
-        id: b.id,
-        slug: b.ctaLink.replace(/^\/product\//, '') || 'shop',
-        nameEn: b.titleEn,
-        nameBn: b.titleBn || b.titleEn,
-        shortEn: b.titleEn.split(' ').slice(0, 2).join(' '),
-        shortBn: (b.titleBn || b.titleEn).split(' ').slice(0, 2).join(' '),
-        descEn: b.subtitleEn || DEFAULT_HERO_SLIDES[0].descEn,
-        descBn: b.subtitleBn || DEFAULT_HERO_SLIDES[0].descBn,
-        price: null,
-        ctaLink: b.ctaLink || '/shop',
-        imageUrl: b.imageUrl || DEFAULT_HERO_SLIDES[0].imageUrl,
-      }));
-    }
-
     return DEFAULT_HERO_SLIDES;
-  }, [products, banners]);
+  }, [products]);
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  const leftCopyRef = useRef<HTMLDivElement | null>(null);
   const tabListRef = useRef<HTMLDivElement | null>(null);
   const touchStartX = useRef<number | null>(null);
 
@@ -224,52 +201,25 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
     [slides.length]
   );
 
-  // Shortest-path circular offset for 42-degree orbital arc (tawhidautoricemill.com)
+  // Shortest-path circular offset for the exact 42-degree orbital arc (tawhidautoricemill.com)
   const getCircularOffset = (idx: number): number => {
     let offset = (idx - safeIdx + slides.length) % slides.length;
     if (offset > slides.length / 2) offset -= slides.length;
     return offset;
   };
 
-  // Auto-advance timer (respects Admin autoplay & delay + prefers-reduced-motion)
+  // Smooth auto-advance timer (pauses cleanly on hover)
   useEffect(() => {
     if (!heroConfig.autoplay || slides.length <= 1 || paused) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    const delay = Math.max(2500, heroConfig.autoplayDelayMs);
     const timer = window.setTimeout(() => {
       setActiveIdx((prev) => (prev + 1) % slides.length);
-    }, delay);
+    }, effectiveDelayMs);
     return () => window.clearTimeout(timer);
-  }, [heroConfig.autoplay, heroConfig.autoplayDelayMs, slides.length, paused, safeIdx]);
+  }, [heroConfig.autoplay, effectiveDelayMs, slides.length, paused, safeIdx]);
 
-  // GSAP entrance animation for hero left copy
-  useEffect(() => {
-    if (!leftCopyRef.current) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const items = leftCopyRef.current.querySelectorAll('[data-hero-anim]');
-    if (!items.length) return;
-
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        items,
-        { opacity: 0, y: 22 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.85,
-          stagger: 0.08,
-          ease: 'power3.out',
-          clearProps: 'transform,opacity',
-        }
-      );
-    }, leftCopyRef);
-
-    return () => ctx.revert();
-  }, [lang]);
-
-  // Keep mobile horizontal tab strip scrolled to active tab
+  // Keep mobile horizontal tab strip centered on active tab
   useEffect(() => {
     const container = tabListRef.current;
     if (!container || container.scrollWidth <= container.clientWidth + 1) return;
@@ -297,7 +247,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
         if (e.key === 'ArrowRight') selectSlide(safeIdx + 1);
         if (e.key === 'ArrowLeft') selectSlide(safeIdx - 1);
       }}
-      className="bg-hero relative isolate overflow-hidden text-[#072516] border-b border-[#0B3520]/10 -mt-[66px] sm:-mt-[74px] pt-[108px] sm:pt-[118px] pb-10 lg:pb-12 min-h-[100svh] lg:min-h-[88svh] flex flex-col justify-between"
+      className="bg-hero relative isolate overflow-hidden text-[#072516] border-b border-[#0B3520]/10 -mt-[66px] sm:-mt-[74px] pt-[80px] sm:pt-[86px] lg:pt-[88px] pb-6 sm:pb-7 lg:pb-8 min-h-[100svh] flex flex-col justify-between"
     >
       {/* Subtle Masked Natural Horizon Texture along bottom 40% (tawhidautoricemill.com) */}
       <img
@@ -305,7 +255,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
         alt=""
         aria-hidden="true"
         decoding="async"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 -z-10 h-[40%] w-full object-cover object-bottom opacity-[0.25] mix-blend-multiply [mask-image:linear-gradient(to_top,#000_10%,transparent_100%)]"
+        className="pointer-events-none select-none absolute inset-x-0 bottom-0 -z-10 h-[40%] w-full object-cover object-bottom opacity-[0.24] mix-blend-multiply [mask-image:linear-gradient(to_top,#000_10%,transparent_100%)]"
       />
 
       {/* Soft Sunlit Ambient Glows */}
@@ -320,8 +270,8 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
 
       <div className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 flex-1 flex flex-col justify-center">
         <div className="grid items-center gap-6 lg:grid-cols-12 lg:gap-8">
-          {/* Left Column: Editorial Headline + Gold Pill CTAs + Gold Diamond Highlights */}
-          <div ref={leftCopyRef} className="lg:col-span-5 flex flex-col">
+          {/* Left Column: Crisp 2-line Gold-Highlighted Headline + Distinct Pill CTAs + Gold Diamond Highlights */}
+          <div className="lg:col-span-5 flex flex-col">
             <div
               data-hero-anim
               className="inline-flex items-center gap-3 text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.16em] text-[#4C6640]"
@@ -334,11 +284,9 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
 
             <h1
               data-hero-anim
-              className="mt-5 sm:mt-6 font-serif-display font-light text-[42px] min-[480px]:text-[50px] sm:text-[62px] lg:text-[66px] xl:text-[74px] leading-[1.03] tracking-[-0.03em] text-[#072516]"
+              className="mt-4 sm:mt-5 font-serif-display font-normal text-[42px] min-[480px]:text-[50px] sm:text-[58px] lg:text-[62px] xl:text-[68px] leading-[1.05] tracking-[-0.02em] text-[#072516]"
             >
-              {activeHeroBanner ? (
-                pickLang(lang, activeHeroBanner.titleEn, activeHeroBanner.titleBn)
-              ) : lang === 'bn' ? (
+              {lang === 'bn' ? (
                 <>
                   পছন্দের <em className="not-italic text-[#765A17]">খাঁটি স্বাদ</em>
                   <br />
@@ -355,38 +303,22 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
 
             <p
               data-hero-anim
-              className="mt-5 max-w-md text-[15.5px] sm:text-[17.5px] leading-[1.7] text-[#284735]/85"
+              className="mt-4 sm:mt-5 max-w-md text-[15px] sm:text-[17px] leading-[1.68] text-[#284735]/85"
             >
-              {activeHeroBanner && (activeHeroBanner.subtitleEn || activeHeroBanner.subtitleBn)
-                ? pickLang(
-                    lang,
-                    activeHeroBanner.subtitleEn || '',
-                    activeHeroBanner.subtitleBn || activeHeroBanner.subtitleEn || ''
-                  )
-                : lang === 'bn'
+              {lang === 'bn'
                 ? 'মদিনার বাছাইকৃত প্রিমিয়াম খেজুর, যশোরের খাঁটি শীতকালীন খেজুরের গুড় ও ফ্যামিলি কম্বো। পাঁচটি বাছাইকৃত স্বাদ, একটিই মান।'
                 : 'Hand-selected Madinah Dates, authentic winter Jashore Khejurer Gur, and curated heritage combos. Five signature selections, one pure standard.'}
             </p>
 
             {/* Signature Gold & Outlined Pill Buttons */}
-            <div data-hero-anim className="mt-7 sm:mt-8 flex flex-wrap items-center gap-3">
+            <div data-hero-anim className="mt-6 sm:mt-7 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => navigate(activeHeroBanner?.ctaLink || '/shop')}
+                onClick={() => navigate('/shop')}
                 className="group inline-flex items-center gap-3 pl-7 pr-2 py-2 rounded-full bg-[#C9A14A] hover:bg-[#E3C57F] text-[#072516] text-[15px] font-semibold tracking-wide transition-all duration-300 shadow-[0_16px_34px_-16px_rgba(201,161,74,0.9)] cursor-pointer whitespace-nowrap"
               >
-                <span>
-                  {activeHeroBanner && (activeHeroBanner.ctaLabelEn || activeHeroBanner.ctaLabelBn)
-                    ? pickLang(
-                        lang,
-                        activeHeroBanner.ctaLabelEn || 'Order now',
-                        activeHeroBanner.ctaLabelBn || 'অর্ডার করুন'
-                      )
-                    : lang === 'bn'
-                    ? 'অর্ডার করুন'
-                    : 'Order now'}
-                </span>
-                <span className="w-10 h-10 rounded-full bg-[#072516]/10 flex items-center justify-center">
+                <span>{lang === 'bn' ? 'অর্ডার করুন' : 'Order now'}</span>
+                <span className="w-9 h-9 rounded-full bg-[#072516]/10 flex items-center justify-center">
                   <ArrowUpRight className="w-4 h-4 text-[#072516] transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </span>
               </button>
@@ -398,7 +330,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                   if (el) el.scrollIntoView({ behavior: 'smooth' });
                   else navigate('/shop');
                 }}
-                className="px-7 py-3 sm:py-3.5 rounded-full border border-[#0B3520]/15 text-[#0B3520] hover:border-[#165233] hover:bg-[#0B3520]/[0.04] text-[15px] font-semibold tracking-wide transition-all duration-300 cursor-pointer whitespace-nowrap"
+                className="px-7 py-3 rounded-full border border-[#0B3520]/15 text-[#0B3520] hover:border-[#165233] hover:bg-[#0B3520]/[0.04] text-[15px] font-semibold tracking-wide transition-all duration-300 cursor-pointer whitespace-nowrap"
               >
                 {lang === 'bn' ? 'পণ্যগুলো দেখুন' : 'Explore varieties'}
               </button>
@@ -407,7 +339,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
             {/* Gold Diamond Highlights */}
             <ul
               data-hero-anim
-              className="mt-8 sm:mt-9 flex flex-wrap gap-x-5 gap-y-2 text-[13px] sm:text-[14px] font-medium text-[#165233]/80"
+              className="mt-6 sm:mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[13px] sm:text-[14px] font-medium text-[#165233]/80"
             >
               <li className="flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rotate-45 bg-[#C9A14A]" aria-hidden="true" />
@@ -424,141 +356,191 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
             </ul>
           </div>
 
-          {/* Right Column: Exact 42deg Circular Orbital Arc Showcase (tawhidautoricemill.com) */}
-          <motion.div
-            initial={{ scale: 0.97 }}
-            animate={{ scale: 1 }}
-            transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
-            onMouseEnter={() => setPaused(true)}
-            onMouseLeave={() => setPaused(false)}
-            onTouchStart={(e) => {
-              touchStartX.current = e.touches[0]?.clientX ?? null;
-            }}
-            onTouchEnd={(e) => {
-              if (touchStartX.current === null) return;
-              const diff = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-              touchStartX.current = null;
-              if (Math.abs(diff) > 36) {
-                selectSlide(diff < 0 ? safeIdx + 1 : safeIdx - 1);
-              }
-            }}
-            className="relative mx-auto mt-4 aspect-square w-full max-w-[26rem] [container-type:inline-size] sm:max-w-[34rem] lg:col-span-7 lg:mt-0 lg:max-w-[43rem]"
-          >
-            {/* Giant Subtle Italic Serif Brand Watermark behind Circle */}
-            <span
-              aria-hidden="true"
-              lang="en"
-              className="text-brand-watermark pointer-events-none select-none absolute inset-x-0 top-[-3%] whitespace-nowrap pr-[4%] text-center font-serif-display text-[32cqw] font-semibold italic leading-none tracking-[-0.04em]"
+          {/* Right Column: Restored Full-Size Circular Orbital Arc Showcase (exact tawhidautoricemill.com look) */}
+          <div className="lg:col-span-7 flex flex-col items-center">
+            <motion.div
+              initial={{ scale: 0.97 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
+              onMouseEnter={() => setPaused(true)}
+              onMouseLeave={() => setPaused(false)}
+              onTouchStart={(e) => {
+                touchStartX.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                if (touchStartX.current === null) return;
+                const diff = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+                touchStartX.current = null;
+                if (Math.abs(diff) > 36) {
+                  selectSlide(diff < 0 ? safeIdx + 1 : safeIdx - 1);
+                }
+              }}
+              className="relative mx-auto mt-2 aspect-square w-full max-w-[21rem] [container-type:inline-size] sm:max-w-[30rem] lg:mt-0 lg:max-w-[34.5rem]"
             >
-              Kinboni
-            </span>
+              {/* Giant Subtle Italic Serif Brand Watermark behind Circle */}
+              <span
+                aria-hidden="true"
+                lang="en"
+                className="text-brand-watermark pointer-events-none select-none absolute inset-x-0 top-[-3%] whitespace-nowrap pr-[4%] text-center font-serif-display text-[32cqw] font-semibold italic leading-none tracking-[-0.04em]"
+              >
+                Kinboni
+              </span>
 
-            {/* Circular Stage Disc (Visible glowing cream-mint halo around the big product circle) */}
+              {/* Circular Stage Disc (Glowing cream-mint halo around the big product circle) */}
+              <div
+                aria-hidden="true"
+                className="bg-stage-disc absolute left-[12%] right-[12%] top-[14%] aspect-square rounded-full shadow-[inset_0_-30px_60px_-30px_rgba(31,100,64,0.25),0_40px_80px_-40px_rgba(11,53,32,0.45)] ring-1 ring-[#C9A14A]/45"
+              />
+
+              {/* Continuously Orbiting Dashed Outer Ring + Glowing Gold Bead (exact tawhidautoricemill.com) */}
+              <div
+                aria-hidden="true"
+                className="animate-spin-slow pointer-events-none absolute left-[8%] right-[8%] top-[10%] aspect-square rounded-full border border-dashed border-[#C9A14A]/50"
+              >
+                <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-[#C9A14A] shadow-[0_0_0_4px_rgba(227,197,127,0.35)]" />
+              </div>
+
+              {/* Soft Oval Drop Shadow below Circle */}
+              <div
+                aria-hidden="true"
+                className="soft-glow pointer-events-none absolute bottom-[5%] left-1/2 h-7 w-[52%] -translate-x-1/2 rounded-[50%] bg-[#072516]/25"
+              />
+
+              {/* Full-Size Circular Product Discs Swinging Smoothly on 42deg Orbital Arc (Right -> Center -> Left) */}
+              {slides.map((slide, idx) => {
+                const offset = getCircularOffset(idx);
+                const isActive = offset === 0;
+                return (
+                  <motion.div
+                    key={slide.id}
+                    aria-hidden={!isActive}
+                    onClick={() => isActive && selectSlide(safeIdx + 1)}
+                    className="absolute left-[14.5%] right-[14.5%] top-[16.5%] aspect-square rounded-full overflow-hidden cursor-pointer ring-2 ring-white/90 shadow-[0_28px_60px_-20px_rgba(11,53,32,0.45)]"
+                    style={{
+                      transformOrigin: '50% 170%',
+                      zIndex: isActive ? 2 : 1,
+                      pointerEvents: isActive ? 'auto' : 'none',
+                    }}
+                    initial={false}
+                    animate={{
+                      rotate: offset * ORBIT_ARC_DEG,
+                      opacity: isActive ? 1 : 0,
+                      scale: isActive ? 1 : 0.8,
+                    }}
+                    transition={{
+                      duration: 1.05,
+                      ease: [0.65, 0, 0.35, 1],
+                      opacity: {
+                        duration: isActive ? 0.55 : 0.72,
+                        delay: isActive ? 0.05 : 0.08,
+                      },
+                    }}
+                  >
+                    <motion.img
+                      src={slide.imageUrl}
+                      alt={isActive ? pickLang(lang, slide.nameEn, slide.nameBn) : ''}
+                      loading="eager"
+                      fetchPriority={idx === 0 ? 'high' : 'low'}
+                      decoding={idx === 0 ? 'sync' : 'async'}
+                      referrerPolicy="no-referrer"
+                      animate={
+                        isActive ? { y: [0, -8, 0], scale: [1.02, 1.05, 1.02] } : { y: 0, scale: 1.02 }
+                      }
+                      transition={
+                        isActive
+                          ? { duration: 6, repeat: Infinity, ease: 'easeInOut' }
+                          : { duration: 0.3 }
+                      }
+                      className="h-full w-full object-cover object-center"
+                    />
+
+                    {/* Subtle inner glass rim highlight */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_2px_14px_rgba(255,255,255,0.45),inset_0_-14px_28px_rgba(7,37,22,0.2)]"
+                    />
+                  </motion.div>
+                );
+              })}
+
+              {/* Desktop Floating Crisp White Product Info Card (tawhidautoricemill.com) */}
+              <div
+                data-testid="hero-floating-card"
+                aria-live="polite"
+                className="absolute -bottom-[2%] right-0 z-10 hidden w-[262px] sm:block lg:-right-4 xl:w-[276px]"
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={`${activeSlide.id}-${lang}`}
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8, transition: { duration: 0.18 } }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                    className="rounded-2xl bg-white/[0.94] backdrop-blur-md p-5 shadow-[0_24px_50px_-28px_rgba(11,53,32,0.55)] ring-1 ring-[#0B3520]/[0.07]"
+                  >
+                    <p className="flex items-center justify-between text-xs font-semibold text-[#765A17]">
+                      <span lang="en">KINBONI™</span>
+                      <span data-testid="hero-slide-counter" className="font-mono tabular-nums text-[#355442]">
+                        {formatSlideCounter(safeIdx, lang)} / {formatSlideCounter(slides.length - 1, lang)}
+                      </span>
+                    </p>
+                    <h2
+                      data-testid="hero-slide-title"
+                      className="mt-1.5 font-serif-display text-[1.42rem] font-normal leading-snug text-[#072516]"
+                    >
+                      {pickLang(lang, activeSlide.nameEn, activeSlide.nameBn)}
+                    </h2>
+                    <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[#284735]/78">
+                      {pickLang(lang, activeSlide.descEn, activeSlide.descBn)}
+                    </p>
+                    <div className="mt-3 pt-2.5 flex items-center justify-between gap-2 border-t border-[#0B3520]/8">
+                      {activeSlide.price !== null && (
+                        <span className="text-[15px] font-bold text-[#0B3520] tabular-nums">
+                          {formatBdt(activeSlide.price, lang)}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => navigate(activeSlide.ctaLink)}
+                        className="group/btn ml-auto inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#072516] hover:text-[#765A17] transition-colors cursor-pointer"
+                      >
+                        <span>{lang === 'bn' ? 'দাম ও অর্ডার' : 'Price & order'}</span>
+                        <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
+                      </button>
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </motion.div>
+
+            {/* Mobile Floating White Product Card (visible on mobile without covering the circular disc) */}
             <div
-              aria-hidden="true"
-              className="bg-stage-disc absolute left-[12%] right-[12%] top-[14%] aspect-square rounded-full shadow-[inset_0_-30px_60px_-30px_rgba(31,100,64,0.25),0_40px_80px_-40px_rgba(11,53,32,0.45)] ring-1 ring-[#C9A14A]/45"
-            />
-
-            {/* Continuously Orbiting Dashed Outer Ring + Glowing Gold Bead (exact tawhidautoricemill.com) */}
-            <div
-              aria-hidden="true"
-              className="animate-spin-slow pointer-events-none absolute left-[8%] right-[8%] top-[10%] aspect-square rounded-full border border-dashed border-[#C9A14A]/50"
-            >
-              <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-[#C9A14A] shadow-[0_0_0_4px_rgba(227,197,127,0.35)]" />
-            </div>
-
-            {/* Soft Oval Drop Shadow below Circle */}
-            <div
-              aria-hidden="true"
-              className="soft-glow pointer-events-none absolute bottom-[5%] left-1/2 h-7 w-[52%] -translate-x-1/2 rounded-[50%] bg-[#072516]/25"
-            />
-
-            {/* Full-Size Circular Product Discs Rotating on 42deg Orbital Arc */}
-            {slides.map((slide, idx) => {
-              const offset = getCircularOffset(idx);
-              const isActive = offset === 0;
-              return (
-                <motion.div
-                  key={slide.id}
-                  aria-hidden={!isActive}
-                  onClick={() => isActive && selectSlide(safeIdx + 1)}
-                  className="absolute left-[14.5%] right-[14.5%] top-[16.5%] aspect-square rounded-full overflow-hidden cursor-pointer ring-2 ring-white/90 shadow-[0_28px_60px_-20px_rgba(11,53,32,0.45)]"
-                  style={{
-                    transformOrigin: '50% 170%',
-                    zIndex: isActive ? 2 : 1,
-                    pointerEvents: isActive ? 'auto' : 'none',
-                  }}
-                  initial={false}
-                  animate={{
-                    rotate: offset * ORBIT_ARC_DEG,
-                    opacity: isActive ? 1 : 0,
-                    scale: isActive ? 1 : 0.8,
-                  }}
-                  transition={{
-                    duration: 1.15,
-                    ease: [0.65, 0, 0.35, 1],
-                    opacity: {
-                      duration: isActive ? 0.6 : 0.8,
-                      delay: isActive ? 0.05 : 0.1,
-                    },
-                  }}
-                >
-                  <motion.img
-                    src={slide.imageUrl}
-                    alt={isActive ? pickLang(lang, slide.nameEn, slide.nameBn) : ''}
-                    loading="eager"
-                    fetchPriority={idx === 0 ? 'high' : 'low'}
-                    decoding={idx === 0 ? 'sync' : 'async'}
-                    referrerPolicy="no-referrer"
-                    animate={isActive ? { y: [0, -8, 0], scale: [1.02, 1.05, 1.02] } : { y: 0, scale: 1.02 }}
-                    transition={
-                      isActive
-                        ? { duration: 6, repeat: Infinity, ease: 'easeInOut' }
-                        : { duration: 0.3 }
-                    }
-                    className="h-full w-full object-cover object-center"
-                  />
-
-                  {/* Subtle inner glass rim highlight */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_2px_14px_rgba(255,255,255,0.45),inset_0_-14px_28px_rgba(7,37,22,0.2)]"
-                  />
-                </motion.div>
-              );
-            })}
-
-            {/* Floating Crisp White Product Info Card (tawhidautoricemill.com) */}
-            <div
-              data-testid="hero-floating-card"
+              data-testid="hero-floating-card-mobile"
               aria-live="polite"
-              className="absolute -bottom-[3%] right-0 z-10 hidden w-60 sm:block lg:-right-4 xl:w-64"
+              className="sm:hidden relative z-10 -mt-3 w-full max-w-[330px]"
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={`${activeSlide.id}-${lang}`}
-                  initial={{ opacity: 0, y: 14 }}
+                  key={`mob-${activeSlide.id}-${lang}`}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8, transition: { duration: 0.18 } }}
-                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                  className="rounded-2xl bg-white/[0.93] backdrop-blur-md p-5 shadow-[0_24px_50px_-28px_rgba(11,53,32,0.55)] ring-1 ring-[#0B3520]/[0.07]"
+                  exit={{ opacity: 0, y: -6, transition: { duration: 0.16 } }}
+                  transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                  className="rounded-2xl bg-white/[0.95] backdrop-blur-md p-4 shadow-[0_20px_44px_-22px_rgba(11,53,32,0.45)] ring-1 ring-[#0B3520]/[0.08]"
                 >
                   <p className="flex items-center justify-between text-xs font-semibold text-[#765A17]">
                     <span lang="en">KINBONI™</span>
-                    <span data-testid="hero-slide-counter" className="font-mono tabular-nums">
-                      {formatSlideNum(safeIdx, lang)} / {formatSlideNum(slides.length - 1, lang)}
+                    <span className="font-mono tabular-nums text-[#355442]">
+                      {formatSlideCounter(safeIdx, lang)} / {formatSlideCounter(slides.length - 1, lang)}
                     </span>
                   </p>
-                  <h2
-                    data-testid="hero-slide-title"
-                    className="mt-1.5 font-serif-display text-[1.65rem] font-normal leading-tight text-[#072516]"
-                  >
-                    {pickLang(lang, activeSlide.shortEn, activeSlide.shortBn)}
+                  <h2 className="mt-1 font-serif-display text-[1.28rem] font-normal leading-snug text-[#072516]">
+                    {pickLang(lang, activeSlide.nameEn, activeSlide.nameBn)}
                   </h2>
-                  <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-[#284735]/75">
+                  <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-[#284735]/80">
                     {pickLang(lang, activeSlide.descEn, activeSlide.descBn)}
                   </p>
-                  <div className="mt-3 pt-2.5 flex items-center justify-between gap-2 border-t border-[#0B3520]/8">
+                  <div className="mt-2.5 pt-2 flex items-center justify-between gap-2 border-t border-[#0B3520]/8">
                     {activeSlide.price !== null && (
                       <span className="text-[15px] font-bold text-[#0B3520] tabular-nums">
                         {formatBdt(activeSlide.price, lang)}
@@ -567,16 +549,16 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                     <button
                       type="button"
                       onClick={() => navigate(activeSlide.ctaLink)}
-                      className="group/btn ml-auto inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#072516] hover:text-[#765A17] transition-colors cursor-pointer"
+                      className="ml-auto inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#072516] hover:text-[#765A17]"
                     >
                       <span>{lang === 'bn' ? 'দাম ও অর্ডার' : 'Price & order'}</span>
-                      <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </motion.div>
               </AnimatePresence>
             </div>
-          </motion.div>
+          </div>
         </div>
 
         {/* Bottom 5-Tab Liquid-Glass Selector Dock (Exact tawhidautoricemill.com .glass-tab + gliding .glass-lens) */}
@@ -586,11 +568,11 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
           aria-label={lang === 'bn' ? 'পণ্য নির্বাচন করুন' : 'Select featured product'}
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => setPaused(false)}
-          className="no-scrollbar relative z-10 -mx-5 mt-8 flex touch-pan-x snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-2 sm:-mx-8 sm:mt-10 sm:scroll-px-8 sm:px-8 lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0"
+          className="no-scrollbar relative z-10 -mx-5 mt-5 sm:mt-6 lg:mt-5 flex touch-pan-x snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1.5 sm:-mx-8 sm:scroll-px-8 sm:px-8 lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0"
         >
           {slides.map((slide, idx) => {
             const isSelected = idx === safeIdx;
-            const numLabel = formatSlideNum(idx, lang);
+            const numLabel = formatSlideCounter(idx, lang);
             return (
               <motion.button
                 key={slide.id}
@@ -602,7 +584,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.97 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className={`glass-tab group relative flex min-h-[84px] min-w-[9.5rem] shrink-0 snap-start items-center gap-3.5 sm:gap-4 overflow-hidden rounded-[1.6rem] px-4 sm:px-5 py-3.5 sm:py-4 text-left cursor-pointer lg:min-w-0 ${
+                className={`glass-tab group relative flex min-h-[78px] min-w-[9.5rem] shrink-0 snap-start items-center gap-3.5 sm:gap-4 overflow-hidden rounded-[1.6rem] px-4 sm:px-5 py-3 sm:py-3.5 text-left cursor-pointer lg:min-w-0 ${
                   isSelected ? 'is-on' : ''
                 }`}
               >
@@ -631,7 +613,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
 
                 <span className="relative min-w-0">
                   <span
-                    className={`block font-serif-display text-[17px] sm:text-[20px] font-light leading-tight truncate transition-colors ${
+                    className={`block font-serif-display text-[17px] sm:text-[19px] font-light leading-tight truncate transition-colors ${
                       isSelected ? 'text-[#072516]' : 'text-[#072516]/80 group-hover:text-[#072516]'
                     }`}
                   >
@@ -652,7 +634,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                   <span
                     key={`progress-${safeIdx}`}
                     aria-hidden="true"
-                    style={{ animationDuration: `${Math.max(2500, heroConfig.autoplayDelayMs)}ms` }}
+                    style={{ animationDuration: `${effectiveDelayMs}ms` }}
                     className="hero-progress-bar absolute bottom-1.5 left-5 right-5 h-[3px] rounded-full bg-gradient-to-r from-[#765A17] via-[#E3C57F] to-[#C9A14A] shadow-[0_0_8px_rgba(227,197,127,0.85)]"
                   />
                 )}
