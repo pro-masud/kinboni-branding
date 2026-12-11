@@ -4,6 +4,7 @@ import { StoreHeader } from './components/StoreHeader.tsx';
 import { StoreFooter } from './components/StoreFooter.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
 import { QuickViewModal } from './components/QuickViewModal.tsx';
+import { FloatingQuickOrder } from './components/FloatingQuickOrder.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { ShopPage } from './pages/ShopPage.tsx';
 import { ProductDetailPage } from './pages/ProductDetailPage.tsx';
@@ -20,17 +21,17 @@ const ToastContainer: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm no-print"
+      className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none no-print"
     >
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`px-4 py-3 rounded-2xl text-xs font-semibold shadow-lg border ${
+          className={`pointer-events-auto px-4 py-2.5 rounded-full text-xs font-semibold shadow-md border backdrop-blur-md text-center ${
             toast.type === 'error'
               ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
               : toast.type === 'info'
-              ? 'bg-white border-[#0F4228]/15 text-[#072516]'
-              : 'bg-[#0F4228] border-[#C49642]/40 text-[#F5F9F0]'
+              ? 'bg-white/95 border-[#0F4228]/15 text-[#072516]'
+              : 'bg-[#FCFDF8]/96 border-[#C9A14A]/55 text-[#072516]'
           }`}
         >
           {toast.text}
@@ -123,7 +124,7 @@ const RouterView: React.FC = () => {
           <button
             type="button"
             onClick={() => refreshBootstrap()}
-            className="px-6 py-2.5 bg-[#0B3520] text-[#F6FAF0] text-sm font-semibold rounded-full"
+            className="px-6 py-2.5 btn-gold-primary text-sm font-bold rounded-full"
           >
             Retry
           </button>
@@ -161,6 +162,7 @@ const RouterView: React.FC = () => {
       <StoreFooter />
       <CartDrawer />
       <QuickViewModal />
+      <FloatingQuickOrder />
       <ToastContainer />
     </div>
   );

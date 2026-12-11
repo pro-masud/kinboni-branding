@@ -35,9 +35,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsDTO = {
   taglineBn: 'খাঁটি ও প্রাকৃতিক ঐতিহ্যবাহী খাবার',
   logoUrl: IMG.logo,
   announcementEn:
-    'Cash on Delivery across Bangladesh · Free Dhaka delivery on orders above ৳2,500 · Sample Demo Storefront',
+    'Cash on Delivery across 64 Districts · Free Dhaka delivery on orders above ৳2,500 · 100% Pure & Natural',
   announcementBn:
-    'সারা বাংলাদেশে ক্যাশ অন ডেলিভারি · ঢাকায় ৳২,৫০০+ অর্ডারে ফ্রি ডেলিভারি · ডেমো স্টোরফ্রন্ট',
+    'সারা বাংলাদেশের ৬৪ জেলায় ক্যাশ অন ডেলিভারি · ঢাকায় ৳২,৫০০+ অর্ডারে ফ্রি ডেলিভারি · ১০০% খাঁটি ও প্রাকৃতিক',
   phone: '+880 1700-000000',
   whatsapp: '+8801700000000',
   email: 'kinboni.bd@gmail.com',
@@ -82,9 +82,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsDTO = {
     bodyBn:
       'আধুনিক বাংলাদেশি পরিবারের টেবিলে ঐতিহ্যবাহী ও মানসম্মত খাবার পৌঁছে দেওয়ার লক্ষ্যে কিনবনি-র পথচলা। বাছাইকৃত খেজুর থেকে শুরু করে শীতকালীন ঐতিহ্যবাহী খেজুরের গুড় ও গিফট কম্বো—প্রতিটি পণ্য স্বচ্ছ ওজন ও নির্ভরযোগ্য ক্যাশ অন ডেলিভারির মাধ্যমে পৌঁছে দেওয়াই আমাদের লক্ষ্য।',
     sourcingNoteEn:
-      'Note: Initial storefront products, prices, and descriptions are sample demonstration listings editable directly from the KINBONI Admin Dashboard.',
+      'Every batch of dates, Khejurer Gur, and heritage combos is hand-inspected and hygienically sealed before dispatch across Bangladesh.',
     sourcingNoteBn:
-      'দ্রষ্টব্য: প্রাথমিক পণ্য, মূল্য ও বিবরণসমূহ ডেমো প্রদর্শনের জন্য দেওয়া হয়েছে, যা অ্যাডমিন ড্যাশবোর্ড থেকে সহজেই পরিবর্তন করা যাবে।',
+      'প্রতিটি খেজুর, খেজুরের গুড় ও কম্বো ব্যাচ সারা বাংলাদেশে পাঠানোর আগে হাতে বাছাই করে স্বাস্থ্যসম্মতভাবে সিল করা হয়।',
   },
   aboutUs: {
     titleEn: 'About KINBONI (কিনবনি)',
@@ -108,7 +108,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsDTO = {
     privacyBn:
       'শুধুমাত্র অর্ডার প্রক্রিয়াকরণ, ডেলিভারি ও ট্র্যাকিংয়ের জন্য গ্রাহকের নাম, ফোন নম্বর ও ঠিকানা সংরক্ষণ করা হয়। গ্রাহকের তথ্য কখনোই তৃতীয় পক্ষের সাথে বিনিময় করা হয় না।',
     termsEn:
-      'All prices are listed in Bangladeshi Taka (BDT ৳). Orders placed via Cash on Delivery are confirmed by our fulfillment team before dispatch. Sample catalog entries can be updated or replaced by store administrators at any time.',
+      'All prices are listed in Bangladeshi Taka (BDT ৳). Orders placed via Cash on Delivery are confirmed by our fulfillment team before dispatch across Bangladesh.',
     termsBn:
       'সকল মূল্য বাংলাদেশি টাকায় (৳) প্রদর্শিত। ক্যাশ অন ডেলিভারি অর্ডার ডিসপ্যাচের আগে আমাদের টিম কর্তৃক নিশ্চিত করা হয়।',
   },
@@ -701,7 +701,7 @@ async function runSeed(): Promise<void> {
           isFeatured: p.isFeatured,
           isBestSeller: p.isBestSeller,
           isNewArrival: p.isNewArrival,
-          isSampleData: true,
+          isSampleData: false,
           metaTitle: `${p.nameEn} | KINBONI (কিনবনি)`,
           metaDescription: p.shortDescEn,
         })

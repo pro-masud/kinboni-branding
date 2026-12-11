@@ -36,6 +36,7 @@ import {
   listShippingZones,
   queryCatalogProducts,
 } from '../catalogService.ts';
+import { aggregateOrderLineItems, parsePositiveIntId } from '../validation.ts';
 import type { CartDTO, CartItemDTO, OrderDTO } from '../../types/ecommerce.ts';
 
 const router = Router();
@@ -342,14 +343,25 @@ const reviewSchema = z.object({
 
 router.post('/products/:id/reviews', optionalAuth, rateLimit(10, 60000), async (req: AuthRequest, res) => {
   try {
-    const productId = Number(req.params.id);
-    if (!Number.isInteger(productId) || productId <= 0) {
+    await ensureSeeded();
+    const productId = parsePositiveIntId(req.params.id);
+    if (!productId) {
       res.status(400).json({ error: 'Invalid product ID.' });
       return;
     }
     const parsed = reviewSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid review input.' });
+      return;
+    }
+
+    const existingProduct = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.isPublished, true)))
+      .limit(1);
+    if (!existingProduct.length) {
+      res.status(404).json({ error: 'Product not found.' });
       return;
     }
 
@@ -407,6 +419,7 @@ const addCartItemSchema = z.object({
 
 router.post('/cart/items', optionalAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureSeeded();
     const parsed = addCartItemSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid cart item payload.' });
@@ -414,12 +427,19 @@ router.post('/cart/items', optionalAuth, async (req: AuthRequest, res) => {
     }
     const { productId, variantId, quantity } = parsed.data;
     const variantRows = await db
-      .select()
+      .select({
+        id: productVariants.id,
+        productId: productVariants.productId,
+        stockQuantity: productVariants.stockQuantity,
+        isActive: productVariants.isActive,
+        isPublished: products.isPublished,
+      })
       .from(productVariants)
+      .innerJoin(products, eq(productVariants.productId, products.id))
       .where(and(eq(productVariants.id, variantId), eq(productVariants.productId, productId)))
       .limit(1);
 
-    if (!variantRows.length || !variantRows[0].isActive) {
+    if (!variantRows.length || !variantRows[0].isActive || !variantRows[0].isPublished) {
       res.status(404).json({ error: 'Selected variant is not available.' });
       return;
     }
@@ -440,6 +460,7 @@ router.post('/cart/items', optionalAuth, async (req: AuthRequest, res) => {
       .limit(1);
 
     const targetQty = Math.min(
+      50,
       variant.stockQuantity,
       (existingItem[0]?.quantity ?? 0) + quantity
     );
@@ -474,9 +495,9 @@ const updateCartItemSchema = z.object({
 
 router.patch('/cart/items/:id', optionalAuth, async (req: AuthRequest, res) => {
   try {
-    const itemId = Number(req.params.id);
+    const itemId = parsePositiveIntId(req.params.id);
     const parsed = updateCartItemSchema.safeParse(req.body);
-    if (!Number.isInteger(itemId) || !parsed.success) {
+    if (!itemId || !parsed.success) {
       res.status(400).json({ error: 'Invalid cart update request.' });
       return;
     }
@@ -504,15 +525,26 @@ router.patch('/cart/items/:id', optionalAuth, async (req: AuthRequest, res) => {
       const [variant] = await db
         .select()
         .from(productVariants)
-        .where(eq(productVariants.id, targetVariantId))
+        .where(
+          and(
+            eq(productVariants.id, targetVariantId),
+            eq(productVariants.productId, currentItem.productId),
+            eq(productVariants.isActive, true)
+          )
+        )
         .limit(1);
 
-      if (!variant || variant.stockQuantity <= 0) {
+      if (!variant) {
+        res.status(400).json({ error: 'Selected variant is not valid for this product.' });
+        return;
+      }
+
+      if (variant.stockQuantity <= 0) {
         res.status(400).json({ error: 'Requested variant is out of stock.' });
         return;
       }
 
-      const nextQty = Math.min(variant.stockQuantity, parsed.data.quantity ?? currentItem.quantity);
+      const nextQty = Math.min(50, variant.stockQuantity, parsed.data.quantity ?? currentItem.quantity);
 
       if (targetVariantId !== currentItem.variantId) {
         // Merge if target variant already exists in cart
@@ -525,7 +557,7 @@ router.patch('/cart/items/:id', optionalAuth, async (req: AuthRequest, res) => {
         if (dup.length > 0) {
           await db
             .update(cartItems)
-            .set({ quantity: Math.min(variant.stockQuantity, dup[0].quantity + nextQty), updatedAt: new Date() })
+            .set({ quantity: Math.min(50, variant.stockQuantity, dup[0].quantity + nextQty), updatedAt: new Date() })
             .where(eq(cartItems.id, dup[0].id));
           await db.delete(cartItems).where(eq(cartItems.id, itemId));
         } else {
@@ -552,7 +584,11 @@ router.patch('/cart/items/:id', optionalAuth, async (req: AuthRequest, res) => {
 
 router.delete('/cart/items/:id', optionalAuth, async (req: AuthRequest, res) => {
   try {
-    const itemId = Number(req.params.id);
+    const itemId = parsePositiveIntId(req.params.id);
+    if (!itemId) {
+      res.status(400).json({ error: 'Invalid cart item ID.' });
+      return;
+    }
     const sid = getOrGenerateSessionId(req);
     const cart = await getOrCreateCartRow(sid, req.user?.id);
     await db.delete(cartItems).where(and(eq(cartItems.id, itemId), eq(cartItems.cartId, cart.id)));
@@ -704,6 +740,13 @@ router.post('/orders', optionalAuth, rateLimit(20, 60000), async (req: AuthReque
       return;
     }
 
+    const aggregated = aggregateOrderLineItems(lineInputs);
+    if (aggregated.error || aggregated.items.length === 0) {
+      res.status(400).json({ error: aggregated.error || 'Invalid cart items.' });
+      return;
+    }
+    const normalizedLineInputs = aggregated.items;
+
     const zoneRows = await db
       .select()
       .from(shippingZones)
@@ -732,9 +775,10 @@ router.post('/orders', optionalAuth, rateLimit(20, 60000), async (req: AuthReque
         quantity: number;
         lineTotalBdt: number;
         prevStock: number;
+        lowStockThreshold: number;
       }[] = [];
 
-      for (const li of lineInputs!) {
+      for (const li of normalizedLineInputs) {
         const vRows = await tx
           .select({
             variantId: productVariants.id,
@@ -745,12 +789,13 @@ router.post('/orders', optionalAuth, rateLimit(20, 60000), async (req: AuthReque
             regularPriceBdt: productVariants.regularPriceBdt,
             discountPriceBdt: productVariants.discountPriceBdt,
             stockQuantity: productVariants.stockQuantity,
+            lowStockThreshold: productVariants.lowStockThreshold,
             isActive: productVariants.isActive,
             isPublished: products.isPublished,
           })
           .from(productVariants)
           .innerJoin(products, eq(productVariants.productId, products.id))
-          .where(eq(productVariants.id, li.variantId))
+          .where(and(eq(productVariants.id, li.variantId), eq(productVariants.productId, li.productId)))
           .limit(1);
 
         if (!vRows.length || !vRows[0].isActive || !vRows[0].isPublished) {
@@ -800,6 +845,7 @@ router.post('/orders', optionalAuth, rateLimit(20, 60000), async (req: AuthReque
           quantity: li.quantity,
           lineTotalBdt: unitPriceBdt * li.quantity,
           prevStock: v.stockQuantity,
+          lowStockThreshold: v.lowStockThreshold,
         });
       }
 
@@ -905,7 +951,7 @@ router.post('/orders', optionalAuth, rateLimit(20, 60000), async (req: AuthReque
           actorUserId: req.user?.id ?? null,
         });
 
-        if (newStock <= 10) {
+        if (newStock <= item.lowStockThreshold) {
           await tx.insert(notifications).values({
             type: 'low_stock',
             title: `Low stock alert: ${item.nameEn}`,
@@ -923,10 +969,19 @@ router.post('/orders', optionalAuth, rateLimit(20, 60000), async (req: AuthReque
       });
 
       if (appliedCouponId) {
-        await tx
+        const updatedCoupon = await tx
           .update(coupons)
           .set({ usedCount: sql`${coupons.usedCount} + 1` })
-          .where(eq(coupons.id, appliedCouponId));
+          .where(
+            and(
+              eq(coupons.id, appliedCouponId),
+              sql`(${coupons.usageLimit} IS NULL OR ${coupons.usedCount} < ${coupons.usageLimit})`
+            )
+          )
+          .returning({ id: coupons.id });
+        if (!updatedCoupon.length) {
+          throw new Error('Coupon usage limit has been reached. Please remove the coupon and try again.');
+        }
       }
 
       await tx.insert(notifications).values({
@@ -952,7 +1007,8 @@ router.post('/orders', optionalAuth, rateLimit(20, 60000), async (req: AuthReque
     const isClientErr =
       msg.includes('Insufficient stock') ||
       msg.includes('no longer available') ||
-      msg.includes('Stock changed');
+      msg.includes('Stock changed') ||
+      msg.includes('Coupon usage limit');
     console.error('POST /orders failed:', error);
     res.status(isClientErr ? 400 : 500).json({ error: isClientErr ? msg : 'Unable to complete order right now.' });
   }

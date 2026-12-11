@@ -221,7 +221,7 @@ export const StoreHeader: React.FC = () => {
               {cart.itemCount > 0 && (
                 <span
                   data-testid="header-cart-count"
-                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#0B3520] text-[#F6FAF0] text-[10px] font-bold flex items-center justify-center tabular-nums"
+                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#C9A14A] text-[#072516] text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs"
                 >
                   {cart.itemCount}
                 </span>
@@ -248,7 +248,7 @@ export const StoreHeader: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/admin')}
-                className="hidden xl:inline-flex px-3 py-1.5 text-xs font-semibold rounded-full bg-[#0F4228] text-[#F5F9F0] hover:bg-[#0A2E1B]"
+                className="hidden xl:inline-flex px-3.5 py-1.5 text-xs font-semibold rounded-full btn-sage-secondary whitespace-nowrap"
               >
                 Admin
               </button>
@@ -260,7 +260,7 @@ export const StoreHeader: React.FC = () => {
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                 aria-expanded={mobileMenuOpen}
-                className="lg:hidden flex w-8 h-8 sm:w-9 sm:h-9 items-center justify-center rounded-full bg-[#072516] text-[#F6FAF0] hover:bg-[#0F4228] transition-colors"
+                className="lg:hidden flex w-8 h-8 sm:w-9 sm:h-9 items-center justify-center rounded-full btn-sage-secondary"
               >
                 {mobileMenuOpen ? (
                   <X className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -291,7 +291,7 @@ export const StoreHeader: React.FC = () => {
             />
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#0F4228] hover:bg-[#0A2E1B] text-[#F5F9F0] text-sm font-semibold rounded-full whitespace-nowrap transition-colors"
+              className="px-5 py-2.5 btn-gold-primary text-sm font-bold rounded-full whitespace-nowrap"
             >
               {lang === 'bn' ? 'খুঁজুন' : 'Search'}
             </button>
@@ -320,7 +320,7 @@ export const StoreHeader: React.FC = () => {
             />
             <button
               type="submit"
-              className="px-4 py-2 bg-[#0F4228] text-[#F5F9F0] text-sm font-semibold rounded-full"
+              className="px-4 py-2 btn-gold-primary text-sm font-bold rounded-full whitespace-nowrap"
             >
               {lang === 'bn' ? 'খুঁজুন' : 'Go'}
             </button>

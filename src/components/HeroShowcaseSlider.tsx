@@ -105,7 +105,7 @@ const DEFAULT_HERO_CONFIG: HeroSliderSettings = {
   showPagination: true,
 };
 
-const ORBIT_ARC_DEG = 42;
+const ORBIT_ARC_DEG = 46;
 
 export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
   products,
@@ -247,7 +247,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
         if (e.key === 'ArrowRight') selectSlide(safeIdx + 1);
         if (e.key === 'ArrowLeft') selectSlide(safeIdx - 1);
       }}
-      className="bg-hero relative isolate overflow-hidden text-[#072516] border-b border-[#0B3520]/10 -mt-[66px] sm:-mt-[74px] pt-[80px] sm:pt-[86px] lg:pt-[88px] pb-6 sm:pb-7 lg:pb-8 min-h-[100svh] flex flex-col justify-between"
+      className="bg-hero relative isolate overflow-hidden text-[#072516] border-b border-[#0B3520]/10 -mt-[66px] sm:-mt-[74px] pt-[78px] sm:pt-[82px] lg:pt-[82px] pb-5 sm:pb-6 lg:pb-6 min-h-[100svh] flex flex-col justify-between"
     >
       {/* Subtle Masked Natural Horizon Texture along bottom 40% (tawhidautoricemill.com) */}
       <img
@@ -375,90 +375,89 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
                   selectSlide(diff < 0 ? safeIdx + 1 : safeIdx - 1);
                 }
               }}
-              className="relative mx-auto mt-2 aspect-square w-full max-w-[21rem] [container-type:inline-size] sm:max-w-[30rem] lg:mt-0 lg:max-w-[34.5rem]"
+              className="relative mx-auto mt-1 aspect-square w-full max-w-[23.5rem] [container-type:inline-size] sm:max-w-[33rem] lg:mt-0 lg:max-w-[38.5rem] xl:max-w-[39.5rem]"
             >
               {/* Giant Subtle Italic Serif Brand Watermark behind Circle */}
               <span
                 aria-hidden="true"
                 lang="en"
-                className="text-brand-watermark pointer-events-none select-none absolute inset-x-0 top-[-3%] whitespace-nowrap pr-[4%] text-center font-serif-display text-[32cqw] font-semibold italic leading-none tracking-[-0.04em]"
+                className="text-brand-watermark pointer-events-none select-none absolute inset-x-0 top-[-4%] whitespace-nowrap pr-[4%] text-center font-serif-display text-[30cqw] font-semibold italic leading-none tracking-[-0.04em]"
               >
                 Kinboni
               </span>
 
-              {/* Circular Stage Disc (Glowing cream-mint halo around the big product circle) */}
+              {/* Continuously Orbiting Dashed Outer Ring + Glowing Gold Bead Framing the Enlarged Circle */}
               <div
                 aria-hidden="true"
-                className="bg-stage-disc absolute left-[12%] right-[12%] top-[14%] aspect-square rounded-full shadow-[inset_0_-30px_60px_-30px_rgba(31,100,64,0.25),0_40px_80px_-40px_rgba(11,53,32,0.45)] ring-1 ring-[#C9A14A]/45"
-              />
-
-              {/* Continuously Orbiting Dashed Outer Ring + Glowing Gold Bead (exact tawhidautoricemill.com) */}
-              <div
-                aria-hidden="true"
-                className="animate-spin-slow pointer-events-none absolute left-[8%] right-[8%] top-[10%] aspect-square rounded-full border border-dashed border-[#C9A14A]/50"
+                className="animate-spin-slow pointer-events-none absolute left-[3%] right-[3%] top-[5%] sm:left-[4%] sm:right-[4%] sm:top-[6%] aspect-square rounded-full border border-dashed border-[#C9A14A]/50"
               >
                 <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full bg-[#C9A14A] shadow-[0_0_0_4px_rgba(227,197,127,0.35)]" />
               </div>
 
-              {/* Soft Oval Drop Shadow below Circle */}
+              {/* Soft Oval Drop Shadow below Enlarged Circle */}
               <div
                 aria-hidden="true"
-                className="soft-glow pointer-events-none absolute bottom-[5%] left-1/2 h-7 w-[52%] -translate-x-1/2 rounded-[50%] bg-[#072516]/25"
+                className="soft-glow pointer-events-none absolute bottom-[2%] left-1/2 h-8 w-[58%] -translate-x-1/2 rounded-[50%] bg-[#072516]/25"
               />
 
-              {/* Full-Size Circular Product Discs Swinging Smoothly on 42deg Orbital Arc (Right -> Center -> Left) */}
+              {/* Entire Enlarged Circular Stage Disc (Cream-Mint Halo + Gold Rim + Product) Sliding Smoothly Right -> Center -> Left */}
               {slides.map((slide, idx) => {
                 const offset = getCircularOffset(idx);
                 const isActive = offset === 0;
                 return (
                   <motion.div
                     key={slide.id}
+                    data-testid={`hero-slide-disc-${idx}`}
+                    data-active={isActive ? 'true' : 'false'}
                     aria-hidden={!isActive}
                     onClick={() => isActive && selectSlide(safeIdx + 1)}
-                    className="absolute left-[14.5%] right-[14.5%] top-[16.5%] aspect-square rounded-full overflow-hidden cursor-pointer ring-2 ring-white/90 shadow-[0_28px_60px_-20px_rgba(11,53,32,0.45)]"
+                    className="bg-stage-disc absolute left-[7%] right-[7%] top-[9%] sm:left-[8%] sm:right-[8%] sm:top-[10%] aspect-square rounded-full p-[3.2%] cursor-pointer shadow-[inset_0_-28px_56px_-26px_rgba(31,100,64,0.28),0_38px_76px_-34px_rgba(11,53,32,0.5)] ring-1 ring-[#C9A14A]/55"
                     style={{
-                      transformOrigin: '50% 170%',
-                      zIndex: isActive ? 2 : 1,
+                      transformOrigin: '50% 165%',
+                      zIndex: isActive ? 3 : 1,
                       pointerEvents: isActive ? 'auto' : 'none',
                     }}
                     initial={false}
                     animate={{
                       rotate: offset * ORBIT_ARC_DEG,
+                      x: offset * 52,
                       opacity: isActive ? 1 : 0,
-                      scale: isActive ? 1 : 0.8,
+                      scale: isActive ? 1 : 0.82,
                     }}
                     transition={{
-                      duration: 1.05,
+                      duration: 1.0,
                       ease: [0.65, 0, 0.35, 1],
                       opacity: {
-                        duration: isActive ? 0.55 : 0.72,
-                        delay: isActive ? 0.05 : 0.08,
+                        duration: isActive ? 0.52 : 0.68,
+                        delay: isActive ? 0.04 : 0.08,
                       },
                     }}
                   >
-                    <motion.img
-                      src={slide.imageUrl}
-                      alt={isActive ? pickLang(lang, slide.nameEn, slide.nameBn) : ''}
-                      loading="eager"
-                      fetchPriority={idx === 0 ? 'high' : 'low'}
-                      decoding={idx === 0 ? 'sync' : 'async'}
-                      referrerPolicy="no-referrer"
-                      animate={
-                        isActive ? { y: [0, -8, 0], scale: [1.02, 1.05, 1.02] } : { y: 0, scale: 1.02 }
-                      }
-                      transition={
-                        isActive
-                          ? { duration: 6, repeat: Infinity, ease: 'easeInOut' }
-                          : { duration: 0.3 }
-                      }
-                      className="h-full w-full object-cover object-center"
-                    />
+                    <div className="relative h-full w-full rounded-full overflow-hidden ring-[2.5px] ring-white/95 shadow-[0_18px_40px_-16px_rgba(11,53,32,0.38)]">
+                      <motion.img
+                        src={slide.imageUrl}
+                        alt={isActive ? pickLang(lang, slide.nameEn, slide.nameBn) : ''}
+                        loading="eager"
+                        fetchPriority={idx === 0 ? 'high' : 'low'}
+                        decoding={idx === 0 ? 'sync' : 'async'}
+                        referrerPolicy="no-referrer"
+                        animate={
+                          isActive ? { y: [0, -8, 0], scale: [1.02, 1.05, 1.02] } : { y: 0, scale: 1.02 }
+                        }
+                        transition={
+                          isActive
+                            ? { duration: 6, repeat: Infinity, ease: 'easeInOut' }
+                            : { duration: 0.3 }
+                        }
+                        className="h-full w-full object-cover object-center"
+                      />
 
-                    {/* Subtle inner glass rim highlight */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_2px_14px_rgba(255,255,255,0.45),inset_0_-14px_28px_rgba(7,37,22,0.2)]"
-                    />
+                      {/* Subtle inner glass rim highlight */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_2px_14px_rgba(255,255,255,0.45),inset_0_-14px_28px_rgba(7,37,22,0.2)]"
+                      />
+                    </div>
                   </motion.div>
                 );
               })}
@@ -467,7 +466,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
               <div
                 data-testid="hero-floating-card"
                 aria-live="polite"
-                className="absolute -bottom-[2%] right-0 z-10 hidden w-[262px] sm:block lg:-right-4 xl:w-[276px]"
+                className="absolute -bottom-[1%] right-0 z-20 hidden w-[262px] sm:block lg:-right-4 xl:w-[276px]"
               >
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
@@ -568,7 +567,7 @@ export const HeroShowcaseSlider: React.FC<HeroShowcaseSliderProps> = ({
           aria-label={lang === 'bn' ? 'পণ্য নির্বাচন করুন' : 'Select featured product'}
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => setPaused(false)}
-          className="no-scrollbar relative z-10 -mx-5 mt-5 sm:mt-6 lg:mt-5 flex touch-pan-x snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1.5 sm:-mx-8 sm:scroll-px-8 sm:px-8 lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0"
+          className="no-scrollbar relative z-10 -mx-5 mt-4 sm:mt-5 lg:mt-3 flex touch-pan-x snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1.5 sm:-mx-8 sm:scroll-px-8 sm:px-8 lg:mx-0 lg:grid lg:snap-none lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0"
         >
           {slides.map((slide, idx) => {
             const isSelected = idx === safeIdx;

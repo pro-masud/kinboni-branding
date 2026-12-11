@@ -84,6 +84,9 @@ export const AdminOrders: React.FC<{ onDataChanged: () => void }> = ({ onDataCha
       const res = await fetch('/api/admin/orders/export/csv', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (!res.ok) {
+        throw new Error('Unable to export CSV.');
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

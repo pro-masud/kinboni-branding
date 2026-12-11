@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import {
@@ -27,6 +27,7 @@ import {
   type AuthRequest,
 } from '../auth.ts';
 import { enrichProducts } from '../catalogService.ts';
+import { isPgErrorCode, parsePositiveIntId } from '../validation.ts';
 
 const router = Router();
 
@@ -99,6 +100,10 @@ router.post('/auth/register', rateLimit(15, 60000), async (req, res) => {
       refreshToken,
     });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'An account with this phone number or email already exists.' });
+      return;
+    }
     console.error('POST /auth/register failed:', error);
     res.status(500).json({ error: 'Unable to register account right now.' });
   }
@@ -268,6 +273,18 @@ router.patch('/auth/profile', requireAuth, async (req: AuthRequest, res) => {
       normalizedPhone = p;
     }
 
+    if (normalizedPhone && normalizedPhone !== req.user!.phone) {
+      const conflict = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.phone, normalizedPhone), ne(users.id, req.user!.id)))
+        .limit(1);
+      if (conflict.length > 0) {
+        res.status(409).json({ error: 'This phone number is already linked to another account.' });
+        return;
+      }
+    }
+
     const [updated] = await db
       .update(users)
       .set({
@@ -281,6 +298,10 @@ router.patch('/auth/profile', requireAuth, async (req: AuthRequest, res) => {
 
     res.json({ user: mapDbUser(updated) });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'This phone number is already linked to another account.' });
+      return;
+    }
     console.error('PATCH /auth/profile failed:', error);
     res.status(500).json({ error: 'Unable to update profile.' });
   }
@@ -398,10 +419,19 @@ router.post('/account/addresses', requireAuth, async (req: AuthRequest, res) => 
 
 router.delete('/account/addresses/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const id = Number(req.params.id);
-    await db
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid address ID.' });
+      return;
+    }
+    const deleted = await db
       .delete(addresses)
-      .where(and(eq(addresses.id, id), eq(addresses.userId, req.user!.id)));
+      .where(and(eq(addresses.id, id), eq(addresses.userId, req.user!.id)))
+      .returning({ id: addresses.id });
+    if (!deleted.length) {
+      res.status(404).json({ error: 'Address not found.' });
+      return;
+    }
     res.json({ deleted: true });
   } catch (error) {
     console.error('DELETE /account/addresses failed:', error);
@@ -439,9 +469,18 @@ router.get('/account/wishlist', requireAuth, async (req: AuthRequest, res) => {
 
 router.post('/account/wishlist', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const productId = Number(req.body?.productId);
-    if (!Number.isInteger(productId) || productId <= 0) {
+    const productId = parsePositiveIntId(req.body?.productId);
+    if (!productId) {
       res.status(400).json({ error: 'Invalid product ID.' });
+      return;
+    }
+    const existingProduct = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.isPublished, true)))
+      .limit(1);
+    if (!existingProduct.length) {
+      res.status(404).json({ error: 'Product not found.' });
       return;
     }
     await db
@@ -457,7 +496,11 @@ router.post('/account/wishlist', requireAuth, async (req: AuthRequest, res) => {
 
 router.delete('/account/wishlist/:productId', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const productId = Number(req.params.productId);
+    const productId = parsePositiveIntId(req.params.productId);
+    if (!productId) {
+      res.status(400).json({ error: 'Invalid product ID.' });
+      return;
+    }
     await db
       .delete(wishlists)
       .where(and(eq(wishlists.userId, req.user!.id), eq(wishlists.productId, productId)));

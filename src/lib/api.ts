@@ -41,9 +41,43 @@ export class ApiError extends Error {
   }
 }
 
+let activeRefreshPromise: Promise<boolean> | null = null;
+
+async function tryRefreshSession(): Promise<boolean> {
+  if (!inMemoryRefreshToken) return false;
+  if (activeRefreshPromise) return activeRefreshPromise;
+
+  activeRefreshPromise = (async () => {
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: inMemoryRefreshToken }),
+      });
+      if (!res.ok) {
+        setAuthTokens(null, null);
+        return false;
+      }
+      const data = (await res.json()) as { accessToken?: string; refreshToken?: string };
+      if (data.accessToken) {
+        setAuthTokens(data.accessToken, data.refreshToken ?? inMemoryRefreshToken);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
+}
+
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  allowTokenRefresh = true
 ): Promise<T> {
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
@@ -58,6 +92,16 @@ export async function apiRequest<T>(
     ...options,
     headers,
   });
+
+  const isAuthRoute = path.startsWith('/api/auth/') || path.startsWith('/api/admin/auth/');
+  if (res.status === 401 && allowTokenRefresh && !isAuthRoute && inMemoryRefreshToken) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      const retryHeaders = new Headers(options.headers);
+      retryHeaders.delete('Authorization');
+      return apiRequest<T>(path, { ...options, headers: retryHeaders }, false);
+    }
+  }
 
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await res.json() : await res.text();

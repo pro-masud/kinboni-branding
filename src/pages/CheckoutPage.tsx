@@ -218,14 +218,14 @@ export const CheckoutPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate(`/track-order?order=${encodeURIComponent(confirmedOrder.orderNumber)}`)}
-              className="px-6 py-2.5 bg-[#0F4228] hover:bg-[#0A2E1B] text-[#F5F9F0] text-sm font-semibold rounded-full"
+              className="px-6 py-2.5 btn-gold-primary text-sm font-bold rounded-full whitespace-nowrap"
             >
               {t.trackYourOrder}
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-5 py-2.5 border border-[#0F4228]/20 text-[#072516] text-sm font-semibold rounded-full hover:bg-[#EAF2E2] inline-flex items-center gap-2"
+              className="px-5 py-2.5 btn-sage-secondary text-sm font-semibold rounded-full inline-flex items-center gap-2 whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
               <span>{lang === 'bn' ? 'রসিদ প্রিন্ট করুন' : 'Print Receipt'}</span>
@@ -257,7 +257,7 @@ export const CheckoutPage: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate('/shop')}
-          className="px-6 py-3 bg-[#0F4228] text-[#F5F9F0] text-sm font-semibold rounded-full"
+          className="px-6 py-3 btn-gold-primary text-sm font-bold rounded-full"
         >
           {t.continueShopping}
         </button>
@@ -449,7 +449,7 @@ export const CheckoutPage: React.FC = () => {
                   <label
                     key={zone.id}
                     className={`flex items-center justify-between p-4 rounded-2xl border cursor-pointer transition-colors ${
-                      selected ? 'border-[#0F4228] bg-[#EAF2E2]/70' : 'border-[#0F4228]/10 hover:bg-[#F5F9F0]'
+                      selected ? 'border-[#C9A14A] bg-[#FBF6E8]/80' : 'border-[#0F4228]/10 hover:bg-[#F5F9F0]'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -491,8 +491,8 @@ export const CheckoutPage: React.FC = () => {
             </h2>
 
             <div className="space-y-2.5">
-              <label className="flex items-start gap-3 p-4 rounded-2xl border-2 border-[#0F4228] bg-[#EAF2E2]/55 cursor-pointer">
-                <input type="radio" name="paymentMethod" checked readOnly className="mt-1 accent-[#0F4228]" />
+              <label className="flex items-start gap-3 p-4 rounded-2xl border-2 border-[#C9A14A] bg-[#FBF6E8]/70 cursor-pointer">
+                <input type="radio" name="paymentMethod" checked readOnly className="mt-1 accent-[#C9A14A]" />
                 <div className="flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-[#072516]">{t.codBadge}</span>
@@ -588,7 +588,7 @@ export const CheckoutPage: React.FC = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 px-6 bg-[#C49642] hover:bg-[#B08330] text-[#072516] text-sm font-bold rounded-full transition-colors disabled:opacity-60"
+            className="w-full py-3.5 px-6 btn-gold-primary text-sm font-bold rounded-full whitespace-nowrap"
           >
             {submitting
               ? lang === 'bn'

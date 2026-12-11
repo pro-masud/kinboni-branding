@@ -188,9 +188,9 @@ export const ShopPage: React.FC<ShopPageProps> = ({ categorySlug }) => {
                 <button
                   type="button"
                   onClick={() => navigate('/shop')}
-                  className={`w-full text-left px-3.5 py-2 rounded-xl text-sm transition-colors ${
+                  className={`w-full text-left px-3.5 py-2 rounded-xl text-sm transition-all cursor-pointer ${
                     !selectedCategory
-                      ? 'bg-[#0F4228] text-[#F5F9F0] font-semibold'
+                      ? 'btn-pill-active font-semibold'
                       : 'text-[#072516] hover:bg-[#EAF2E2]'
                   }`}
                 >
@@ -201,9 +201,9 @@ export const ShopPage: React.FC<ShopPageProps> = ({ categorySlug }) => {
                     key={cat.id}
                     type="button"
                     onClick={() => navigate(`/category/${cat.slug}`)}
-                    className={`w-full text-left px-3.5 py-2 rounded-xl text-sm flex items-center justify-between transition-colors ${
+                    className={`w-full text-left px-3.5 py-2 rounded-xl text-sm flex items-center justify-between transition-all cursor-pointer ${
                       selectedCategory === cat.slug
-                        ? 'bg-[#0F4228] text-[#F5F9F0] font-semibold'
+                        ? 'btn-pill-active font-semibold'
                         : 'text-[#072516] hover:bg-[#EAF2E2]'
                     }`}
                   >
@@ -319,7 +319,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ categorySlug }) => {
               <button
                 type="button"
                 onClick={clearFilters}
-                className="mt-2 px-6 py-2.5 bg-[#0F4228] hover:bg-[#C49642] text-[#F5F9F0] hover:text-[#072516] text-sm font-semibold rounded-full transition-colors"
+                className="mt-2 px-6 py-2.5 btn-gold-primary text-sm font-bold rounded-full"
               >
                 {lang === 'bn' ? 'সব ফিল্টার মুছুন' : 'Clear All Filters'}
               </button>
@@ -338,7 +338,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ categorySlug }) => {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-4 py-2 text-sm border border-[#0F4228]/15 rounded-full bg-white hover:border-[#C49642] disabled:opacity-40"
+                    className="px-4 py-2 text-sm font-semibold rounded-full btn-sage-secondary"
                   >
                     {lang === 'bn' ? 'পূর্ববর্তী' : 'Previous'}
                   </button>
@@ -349,7 +349,7 @@ export const ShopPage: React.FC<ShopPageProps> = ({ categorySlug }) => {
                     type="button"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-4 py-2 text-sm border border-[#0F4228]/15 rounded-full bg-white hover:border-[#C49642] disabled:opacity-40"
+                    className="px-4 py-2 text-sm font-semibold rounded-full btn-sage-secondary"
                   >
                     {lang === 'bn' ? 'পরবর্তী' : 'Next'}
                   </button>

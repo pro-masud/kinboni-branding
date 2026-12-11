@@ -167,7 +167,7 @@ export const StoreFooter: React.FC = () => {
             </li>
             <li className="flex items-start gap-2.5">
               <Mail className="w-4 h-4 text-[#E3C57F] shrink-0 mt-0.5" />
-              <span>{settings?.email || 'support@kinboni.com'}</span>
+              <span>{settings?.email || 'kinboni.bd@gmail.com'}</span>
             </li>
             <li className="flex items-start gap-2.5">
               <MapPin className="w-4 h-4 text-[#E3C57F] shrink-0 mt-0.5" />

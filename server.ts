@@ -3,13 +3,15 @@ import path from 'path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import { createServer as createViteServer } from 'vite';
+import multer from 'multer';
 import { eq } from 'drizzle-orm';
-import { db } from './src/db/index.ts';
+import { db, pool } from './src/db/index.ts';
 import { categories, products } from './src/db/schema.ts';
+import { initAuthSecret } from './src/server/auth.ts';
 import storefrontRouter from './src/server/routes/storefront.ts';
 import accountRouter from './src/server/routes/account.ts';
 import adminRouter from './src/server/routes/admin.ts';
+import { escapeXml } from './src/server/validation.ts';
 
 dotenv.config();
 
@@ -32,9 +34,11 @@ async function startServer() {
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
   app.use(cookieParser());
 
-  // Serve public assets and uploaded product images
-  app.use('/uploads', express.static(path.resolve(process.cwd(), 'public', 'uploads')));
-  app.use('/assets', express.static(path.resolve(process.cwd(), 'public', 'assets')));
+  await initAuthSecret();
+
+  // Serve public assets and uploaded product images with sensible caching
+  app.use('/uploads', express.static(path.resolve(process.cwd(), 'public', 'uploads'), { maxAge: '1d' }));
+  app.use('/assets', express.static(path.resolve(process.cwd(), 'public', 'assets'), { maxAge: '1d' }));
 
   // Healthcheck
   app.get('/api/health', (_req, res) => {
@@ -45,6 +49,11 @@ async function startServer() {
   app.use('/api', storefrontRouter);
   app.use('/api', accountRouter);
   app.use('/api', adminRouter);
+
+  // Return clean 404 JSON for unmatched API endpoints instead of falling through to SPA HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
 
   // Dynamic SEO Sitemap & Robots.txt
   app.get('/robots.txt', (req, res) => {
@@ -91,7 +100,7 @@ async function startServer() {
       ];
 
       const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${allUrls
-        .map((u) => `  <url><loc>${baseUrl}${u}</loc></url>`)
+        .map((u) => `  <url><loc>${escapeXml(`${baseUrl}${u}`)}</loc></url>`)
         .join('\n')}\n</urlset>`;
       res.type('application/xml').send(xml);
     } catch (error) {
@@ -102,6 +111,7 @@ async function startServer() {
 
   // Frontend Vite Dev Middleware or Production Static Assets
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -109,10 +119,15 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), { maxAge: '365d', immutable: true })
+    );
+    app.use(express.static(distDir, { maxAge: '1h' }));
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(indexFile);
       } else {
         res.status(404).send('Build artifacts not found. Run npm run build.');
@@ -121,14 +136,45 @@ async function startServer() {
   }
 
   // Centralized error handler (never leaks raw DB/stack errors to clients)
-  app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    console.error('Unhandled server error:', err);
-    res.status(500).json({ error: 'An unexpected server error occurred.' });
-  });
+  app.use(
+    (
+      err: Error & { status?: number; type?: string },
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      if (err instanceof multer.MulterError) {
+        const message =
+          err.code === 'LIMIT_FILE_SIZE'
+            ? 'Image file is too large. Maximum allowed size is 5MB.'
+            : 'Invalid file upload request.';
+        res.status(400).json({ error: message });
+        return;
+      }
+      if (err.message && err.message.includes('Only JPEG, PNG, and WebP images')) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (err instanceof SyntaxError && (err.status === 400 || err.type === 'entity.parse.failed')) {
+        res.status(400).json({ error: 'Invalid JSON payload.' });
+        return;
+      }
+      console.error('Unhandled server error:', err);
+      res.status(500).json({ error: 'An unexpected server error occurred.' });
+    }
+  );
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`KINBONI full-stack server running on http://0.0.0.0:${PORT}`);
   });
+
+  const shutdown = () => {
+    server.close(() => {
+      pool.end().finally(() => process.exit(0));
+    });
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer();

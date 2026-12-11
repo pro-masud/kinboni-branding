@@ -166,7 +166,7 @@ export const InfoPage: React.FC<{ type: InfoPageType }> = ({ type }) => {
           <button
             type="submit"
             disabled={sending}
-            className="px-7 py-3 bg-[#C49642] hover:bg-[#B08330] text-[#072516] text-sm font-bold rounded-full transition-colors"
+            className="px-7 py-3 btn-gold-primary text-sm font-bold rounded-full"
           >
             {sending ? '...' : lang === 'bn' ? 'বার্তা পাঠান' : 'Submit Inquiry'}
           </button>

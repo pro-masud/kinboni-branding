@@ -270,7 +270,7 @@ export const AccountPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-2.5 bg-[#0F4228] hover:bg-[#0A2E1B] text-[#F5F9F0] text-sm font-semibold rounded-lg"
+                className="w-full py-2.5 btn-gold-primary text-sm font-bold rounded-full"
               >
                 {authLoading ? '...' : t.signIn}
               </button>
@@ -333,7 +333,7 @@ export const AccountPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-2.5 bg-[#0F4228] hover:bg-[#0A2E1B] text-[#F5F9F0] text-sm font-semibold rounded-lg"
+                className="w-full py-2.5 btn-gold-primary text-sm font-bold rounded-full"
               >
                 {authLoading ? '...' : t.register}
               </button>
@@ -351,7 +351,7 @@ export const AccountPage: React.FC = () => {
           <button
             type="button"
             onClick={() => signInWithGoogle()}
-            className="w-full py-2.5 px-4 border border-[#D7E3D1] bg-[#F5F9F0] hover:bg-[#EAF2E2] text-sm font-medium text-[#072516] rounded-lg transition-colors"
+            className="w-full py-2.5 px-4 btn-sage-secondary text-sm font-semibold rounded-full"
           >
             {lang === 'bn' ? 'Google দিয়ে সাইন ইন করুন' : 'Continue with Google'}
           </button>
@@ -376,7 +376,7 @@ export const AccountPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className="px-4 py-2 bg-[#C49642] text-white text-xs font-semibold rounded-lg hover:bg-[#B08330]"
+              className="px-4 py-2 btn-gold-primary text-xs font-bold rounded-full"
             >
               Open Admin Dashboard
             </button>
@@ -384,7 +384,7 @@ export const AccountPage: React.FC = () => {
           <button
             type="button"
             onClick={logout}
-            className="px-4 py-2 border border-[#D7E3D1] bg-white hover:bg-[#EAF2E2] text-xs font-medium rounded-lg inline-flex items-center gap-1.5"
+            className="px-4 py-2 btn-sage-secondary text-xs font-semibold rounded-full inline-flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>{t.signOut}</span>
@@ -406,10 +406,10 @@ export const AccountPage: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id as typeof tab)}
-              className={`px-4 py-2.5 text-sm font-medium rounded-xl inline-flex items-center gap-2 transition-colors ${
+              className={`px-4 py-2.5 text-sm font-semibold rounded-full inline-flex items-center gap-2 transition-all cursor-pointer ${
                 tab === item.id
-                  ? 'bg-[#0F4228] text-[#F5F9F0]'
-                  : 'bg-white border border-[#D7E3D1] text-[#072516] hover:bg-[#EAF2E2]'
+                  ? 'btn-pill-active'
+                  : 'btn-botanical-outline'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -430,7 +430,7 @@ export const AccountPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/shop')}
-                className="px-5 py-2.5 bg-[#0F4228] text-[#F5F9F0] text-sm font-medium rounded-lg"
+                className="px-5 py-2.5 btn-gold-primary text-sm font-bold rounded-full"
               >
                 {t.continueShopping}
               </button>
@@ -509,7 +509,7 @@ export const AccountPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowAddrForm((v) => !v)}
-            className="px-4 py-2.5 bg-[#0F4228] text-[#F5F9F0] text-sm font-medium rounded-lg inline-flex items-center gap-2"
+            className="px-5 py-2.5 btn-gold-primary text-sm font-bold rounded-full inline-flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
             <span>{lang === 'bn' ? 'নতুন ঠিকানা যোগ করুন' : 'Add Delivery Address'}</span>
@@ -574,7 +574,7 @@ export const AccountPage: React.FC = () => {
               <div className="sm:col-span-2 flex gap-2">
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#0F4228] text-[#F5F9F0] text-sm font-medium rounded-lg"
+                  className="px-5 py-2 btn-gold-primary text-sm font-bold rounded-full"
                 >
                   Save Address
                 </button>
@@ -662,8 +662,8 @@ export const AccountPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setLang('en')}
-                  className={`px-4 py-1.5 text-xs rounded-lg border ${
-                    lang === 'en' ? 'bg-[#0F4228] text-white border-[#0F4228]' : 'bg-[#F5F9F0] border-[#D7E3D1]'
+                  className={`px-4 py-1.5 text-xs font-semibold rounded-full transition-all cursor-pointer ${
+                    lang === 'en' ? 'btn-pill-active' : 'btn-botanical-outline'
                   }`}
                 >
                   English
@@ -671,8 +671,8 @@ export const AccountPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setLang('bn')}
-                  className={`px-4 py-1.5 text-xs rounded-lg border ${
-                    lang === 'bn' ? 'bg-[#0F4228] text-white border-[#0F4228]' : 'bg-[#F5F9F0] border-[#D7E3D1]'
+                  className={`px-4 py-1.5 text-xs font-semibold rounded-full transition-all cursor-pointer ${
+                    lang === 'bn' ? 'btn-pill-active' : 'btn-botanical-outline'
                   }`}
                 >
                   বাংলা
@@ -681,7 +681,7 @@ export const AccountPage: React.FC = () => {
             </div>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#0F4228] text-[#F5F9F0] text-sm font-medium rounded-lg"
+              className="px-6 py-2.5 btn-gold-primary text-sm font-bold rounded-full"
             >
               Save Profile
             </button>
@@ -722,7 +722,7 @@ export const AccountPage: React.FC = () => {
             </div>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#0F4228] text-[#F5F9F0] text-sm font-medium rounded-lg"
+              className="px-6 py-2.5 btn-sage-secondary text-sm font-semibold rounded-full"
             >
               Update Password
             </button>

@@ -94,7 +94,7 @@ export const TrackOrderPage: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 bg-[#C49642] hover:bg-[#B08330] text-[#072516] text-sm font-bold rounded-full inline-flex items-center justify-center gap-2 transition-colors"
+            className="w-full py-2.5 px-4 btn-gold-primary text-sm font-bold rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <Search className="w-4 h-4" />
             <span>{loading ? '...' : lang === 'bn' ? 'ট্র্যাক করুন' : 'Track'}</span>
@@ -135,10 +135,10 @@ export const TrackOrderPage: React.FC = () => {
                 return (
                   <div key={st} className="text-center space-y-2">
                     <div
-                      className={`h-2 rounded-full ${reached ? 'bg-[#0F4228]' : 'bg-[#EAF2E2]'}`}
+                      className={`h-2 rounded-full ${reached ? 'bg-[#C9A14A]' : 'bg-[#EAF2E2]'}`}
                     />
                     <div className="flex items-center justify-center gap-1 text-[11px] font-medium">
-                      {reached && <CheckCircle2 className="w-3.5 h-3.5 text-[#0F4228] shrink-0" />}
+                      {reached && <CheckCircle2 className="w-3.5 h-3.5 text-[#165233] shrink-0" />}
                       <span className={reached ? 'text-[#072516]' : 'text-[#3E5647]/70'}>
                         {pickLang(lang, ORDER_STATUS_LABELS[st].en, ORDER_STATUS_LABELS[st].bn)}
                       </span>

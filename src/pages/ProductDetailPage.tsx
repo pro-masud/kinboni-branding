@@ -136,7 +136,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
         <button
           type="button"
           onClick={() => navigate('/shop')}
-          className="px-6 py-2.5 bg-[#0F4228] text-[#F5F9F0] text-sm font-semibold rounded-full"
+          className="px-6 py-2.5 btn-gold-primary text-sm font-bold rounded-full"
         >
           Return to Shop
         </button>
@@ -345,10 +345,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                         setSelectedVariantId(v.id);
                         setQuantity(1);
                       }}
-                      className={`p-3 rounded-2xl border text-left transition-colors ${
+                      className={`p-3 rounded-2xl text-left transition-all cursor-pointer ${
                         selected
-                          ? 'border-[#0F4228] bg-[#0F4228] text-[#F5F9F0]'
-                          : 'border-[#0F4228]/15 bg-[#F5F9F0] text-[#072516] hover:border-[#C49642]'
+                          ? 'btn-pill-active'
+                          : 'border border-[#0F4228]/15 bg-[#F5F9F0] text-[#072516] hover:border-[#C9A14A]'
                       }`}
                     >
                       <div className="text-xs font-bold">
@@ -356,7 +356,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                       </div>
                       <div
                         className={`text-xs font-mono tabular-nums mt-0.5 ${
-                          selected ? 'text-[#D4AC5A]' : 'text-[#3E5647]'
+                          selected ? 'text-[#765A17] font-semibold' : 'text-[#3E5647]'
                         }`}
                       >
                         {formatBdt(vPrice, lang)}
@@ -397,7 +397,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                 type="button"
                 disabled={!inStock || !activeVariant}
                 onClick={() => activeVariant && addToCart(product.id, activeVariant.id, quantity, true)}
-                className="flex-1 py-3 px-5 bg-[#0F4228] hover:bg-[#0A2E1B] text-[#F5F9F0] text-sm font-semibold rounded-full inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="flex-1 py-3 px-5 btn-sage-secondary text-sm font-semibold rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>{t.addToCart}</span>
@@ -407,10 +407,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
                 type="button"
                 onClick={() => toggleWishlist(product.id)}
                 aria-label="Toggle wishlist"
-                className={`p-3 rounded-full border transition-colors ${
+                className={`p-3 rounded-full border transition-colors cursor-pointer ${
                   isWishlisted
-                    ? 'border-[#C49642] text-[#C49642] bg-[#FAF4E6]'
-                    : 'border-[#0F4228]/15 text-[#072516] hover:border-[#C49642]'
+                    ? 'border-[#C9A14A] text-[#C9A14A] bg-[#FBF4E1]'
+                    : 'border-[#0F4228]/15 text-[#072516] hover:border-[#C9A14A]'
                 }`}
               >
                 <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-current' : ''}`} />
@@ -421,7 +421,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
               type="button"
               disabled={!inStock || !activeVariant}
               onClick={handleBuyNow}
-              className="w-full py-3 px-5 bg-[#C49642] hover:bg-[#B08330] text-[#072516] text-sm font-bold rounded-full transition-colors disabled:opacity-50"
+              className="w-full py-3.5 px-5 btn-gold-primary text-sm font-bold rounded-full whitespace-nowrap"
             >
               {t.buyNow} — {t.codBadge}
             </button>
@@ -613,7 +613,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug }) =>
             <button
               type="submit"
               disabled={submittingRev}
-              className="w-full py-2.5 bg-[#0F4228] hover:bg-[#0A2E1B] text-[#F5F9F0] text-sm font-semibold rounded-full"
+              className="w-full py-2.5 px-5 btn-gold-primary text-sm font-bold rounded-full"
             >
               {submittingRev ? '...' : lang === 'bn' ? 'রিভিউ জমা দিন' : 'Submit Review'}
             </button>

@@ -7,11 +7,59 @@ import { db } from '../db/index.ts';
 import { refreshTokens, roles, users, websiteSettings } from '../db/schema.ts';
 import { adminAuth } from '../lib/firebase-admin.ts';
 
-// Runtime signing secret: uses env var if set, otherwise ephemeral CSPRNG key in memory
-const JWT_SECRET =
+// Runtime signing secret: prefers env var, otherwise loads/persists a CSPRNG secret in PostgreSQL
+const JWT_SECRET_DB_KEY = 'jwt_signing_secret';
+let activeJwtSecret =
   process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16
     ? process.env.JWT_SECRET
     : crypto.randomBytes(32).toString('hex');
+
+export async function initAuthSecret(): Promise<void> {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
+    activeJwtSecret = process.env.JWT_SECRET;
+    return;
+  }
+  try {
+    const existing = await db
+      .select()
+      .from(websiteSettings)
+      .where(eq(websiteSettings.key, JWT_SECRET_DB_KEY))
+      .limit(1);
+
+    if (existing.length > 0) {
+      const parsed = JSON.parse(existing[0].valueJson) as { secret?: string };
+      if (parsed.secret && parsed.secret.length >= 32) {
+        activeJwtSecret = parsed.secret;
+        return;
+      }
+    }
+
+    const generated = crypto.randomBytes(32).toString('hex');
+    await db
+      .insert(websiteSettings)
+      .values({
+        key: JWT_SECRET_DB_KEY,
+        valueJson: JSON.stringify({ secret: generated, createdAt: new Date().toISOString() }),
+      })
+      .onConflictDoNothing({ target: websiteSettings.key });
+
+    const confirmed = await db
+      .select()
+      .from(websiteSettings)
+      .where(eq(websiteSettings.key, JWT_SECRET_DB_KEY))
+      .limit(1);
+    if (confirmed.length > 0) {
+      const parsed = JSON.parse(confirmed[0].valueJson) as { secret?: string };
+      if (parsed.secret && parsed.secret.length >= 32) {
+        activeJwtSecret = parsed.secret;
+        return;
+      }
+    }
+    activeJwtSecret = generated;
+  } catch (error) {
+    console.error('Unable to load persisted JWT secret, keeping runtime secret:', error);
+  }
+}
 
 const OWNER_ADMIN_EMAIL = (process.env.STORE_OWNER_EMAIL || 'kinboni.bd@gmail.com').toLowerCase().trim();
 const ACCESS_TOKEN_TTL = '2h';
@@ -43,7 +91,7 @@ export function signAccessToken(user: AuthenticatedUser): string {
     uid: user.uid,
     role: user.role,
   };
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TOKEN_TTL });
+  return jwt.sign(payload, activeJwtSecret, { expiresIn: ACCESS_TOKEN_TTL });
 }
 
 export async function issueRefreshToken(userId: number): Promise<string> {
@@ -147,7 +195,7 @@ export function mapDbUser(u: typeof users.$inferSelect): AuthenticatedUser {
 async function resolveBearerToken(token: string): Promise<AuthenticatedUser | null> {
   // 1. Try local JWT first
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as unknown as JwtPayload;
+    const decoded = jwt.verify(token, activeJwtSecret) as unknown as JwtPayload;
     if (decoded && typeof decoded.sub === 'number') {
       const rows = await db
         .select()
@@ -331,13 +379,24 @@ export async function verifyAdminPasscode(password: string): Promise<boolean> {
   return verifyPassword(password, parsed.hash);
 }
 
-// Simple in-memory sliding-window rate limiter
+// Simple in-memory sliding-window rate limiter with bounded memory pruning
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneExpiredRateBuckets(now: number): void {
+  for (const [k, v] of rateBuckets) {
+    if (v.resetAt <= now) {
+      rateBuckets.delete(k);
+    }
+  }
+}
 
 export function rateLimit(maxRequests: number, windowMs: number) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const key = `${req.ip || 'unknown'}:${req.baseUrl}${req.path}`;
     const now = Date.now();
+    if (rateBuckets.size > 500) {
+      pruneExpiredRateBuckets(now);
+    }
     const bucket = rateBuckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
       rateBuckets.set(key, { count: 1, resetAt: now + windowMs });

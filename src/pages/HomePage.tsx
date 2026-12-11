@@ -285,9 +285,9 @@ export const HomePage: React.FC = () => {
                   setOrderType('retail');
                   setActiveTab('all');
                 }}
-                className={`px-5 py-3 rounded-2xl text-left transition-all ${
+                className={`px-5 py-3 rounded-2xl text-left transition-all cursor-pointer ${
                   orderType === 'retail'
-                    ? 'bg-[#0B3520] text-[#F6FAF0] shadow-sm'
+                    ? 'btn-pill-active'
                     : 'text-[#072516] hover:bg-[#EEF7E4]'
                 }`}
               >
@@ -296,7 +296,7 @@ export const HomePage: React.FC = () => {
                 </span>
                 <span
                   className={`block text-[11.5px] mt-0.5 ${
-                    orderType === 'retail' ? 'text-[#E3C57F]' : 'text-[#355442]'
+                    orderType === 'retail' ? 'text-[#765A17] font-medium' : 'text-[#355442]'
                   }`}
                 >
                   {lang === 'bn' ? '৫০০ গ্রাম থেকে ৫ কেজি প্যাক' : '500g to 5kg sealed packs'}
@@ -308,9 +308,9 @@ export const HomePage: React.FC = () => {
                   setOrderType('gift');
                   setActiveTab('combos');
                 }}
-                className={`px-5 py-3 rounded-2xl text-left transition-all ${
+                className={`px-5 py-3 rounded-2xl text-left transition-all cursor-pointer ${
                   orderType === 'gift'
-                    ? 'bg-[#0B3520] text-[#F6FAF0] shadow-sm'
+                    ? 'btn-pill-active'
                     : 'text-[#072516] hover:bg-[#EEF7E4]'
                 }`}
               >
@@ -319,7 +319,7 @@ export const HomePage: React.FC = () => {
                 </span>
                 <span
                   className={`block text-[11.5px] mt-0.5 ${
-                    orderType === 'gift' ? 'text-[#E3C57F]' : 'text-[#355442]'
+                    orderType === 'gift' ? 'text-[#765A17] font-medium' : 'text-[#355442]'
                   }`}
                 >
                   {lang === 'bn' ? 'রমজান, শীত ও কর্পোরেট গিফট' : 'Seasonal & corporate bundles'}
@@ -369,8 +369,8 @@ export const HomePage: React.FC = () => {
               return (
                 <div key={item.step} className="flex items-start gap-4 p-6 sm:p-7">
                   <div className="relative shrink-0">
-                    <div className="w-11 h-11 rounded-full bg-[#0B3520] text-[#F6FAF0] flex items-center justify-center">
-                      <Icon className="w-5 h-5 text-[#E3C57F]" />
+                    <div className="w-11 h-11 rounded-full bg-[#E7F3DB] border border-[#C9A14A]/40 text-[#165233] flex items-center justify-center">
+                      <Icon className="w-5 h-5 text-[#165233]" />
                     </div>
                     <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#C9A14A] text-[#072516] text-[11px] font-bold flex items-center justify-center">
                       {item.step}
@@ -794,10 +794,10 @@ export const HomePage: React.FC = () => {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveTab(id)}
-                  className={`relative px-5 py-2.5 text-[13.5px] font-semibold rounded-full transition-all duration-300 cursor-pointer ${
+                  className={`relative px-5 py-2.5 text-[13.5px] font-semibold rounded-full transition-all duration-200 cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#0B3520] text-[#F6FAF0] shadow-[0_10px_24px_-10px_rgba(11,53,32,0.5)]'
-                      : 'bg-white/85 text-[#284735] border border-[#0B3520]/12 hover:border-[#C9A14A] hover:bg-white'
+                      ? 'btn-gold-primary'
+                      : 'btn-botanical-outline'
                   }`}
                 >
                   {label}
@@ -831,7 +831,7 @@ export const HomePage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/shop')}
-              className="inline-flex items-center gap-2.5 px-7 py-3 rounded-full border border-[#0B3520]/20 bg-white hover:bg-[#0B3520] hover:text-[#F6FAF0] text-[#072516] text-[14.5px] font-semibold transition-all duration-300"
+              className="inline-flex items-center gap-2.5 px-7 py-3 rounded-full btn-sage-secondary text-[14.5px] font-semibold whitespace-nowrap"
             >
               <span>{lang === 'bn' ? 'সকল পণ্য দেখুন' : 'View Complete Catalog'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -1018,8 +1018,8 @@ export const HomePage: React.FC = () => {
                 </textPath>
               </text>
             </motion.svg>
-            <span className="absolute w-12 h-12 rounded-full bg-[#0B3520] group-hover:bg-[#165233] text-[#E3C57F] flex items-center justify-center shadow-md transition-colors">
-              <ArrowUpRight className="w-5 h-5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <span className="absolute w-12 h-12 rounded-full btn-gold-primary flex items-center justify-center">
+              <ArrowUpRight className="w-5 h-5 text-[#072516] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </span>
           </button>
         </div>
@@ -1293,7 +1293,7 @@ export const HomePage: React.FC = () => {
                       {lang === 'bn' ? 'ইমেইল' : 'Email'}
                     </span>
                     <span className="font-semibold">
-                      {settings?.email || 'support@kinboni.com'}
+                      {settings?.email || 'kinboni.bd@gmail.com'}
                     </span>
                   </div>
                 </li>
@@ -1405,7 +1405,7 @@ export const HomePage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submittingInquiry}
-                className="group inline-flex items-center gap-3 pl-7 pr-2.5 py-2.5 rounded-full bg-[#0B3520] hover:bg-[#165233] text-[#F6FAF0] text-[14.5px] font-semibold transition-all duration-300 disabled:opacity-60"
+                className="group inline-flex items-center gap-3 pl-7 pr-2.5 py-2.5 rounded-full btn-gold-primary text-[14.5px] font-bold whitespace-nowrap"
               >
                 <span>
                   {submittingInquiry
@@ -1416,8 +1416,8 @@ export const HomePage: React.FC = () => {
                     ? 'কোটেশনের অনুরোধ পাঠান'
                     : 'Send Inquiry'}
                 </span>
-                <span className="w-8 h-8 rounded-full bg-[#C9A14A]/20 flex items-center justify-center">
-                  <ArrowRight className="w-4 h-4 text-[#E3C57F] transition-transform group-hover:translate-x-0.5" />
+                <span className="w-8 h-8 rounded-full bg-[#072516]/12 flex items-center justify-center">
+                  <ArrowRight className="w-4 h-4 text-[#072516] transition-transform group-hover:translate-x-0.5" />
                 </span>
               </button>
             </form>

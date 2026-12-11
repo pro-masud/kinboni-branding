@@ -46,6 +46,7 @@ import {
   logActivity,
   queryCatalogProducts,
 } from '../catalogService.ts';
+import { escapeCsvCell, isPgErrorCode, isSafeUrl, parsePositiveIntId } from '../validation.ts';
 import type { OrderStatus } from '../../types/ecommerce.ts';
 
 const router = Router();
@@ -339,7 +340,12 @@ const productUpsertSchema = z.object({
   images: z
     .array(
       z.object({
-        url: z.string().min(1),
+        url: z
+          .string()
+          .trim()
+          .min(1)
+          .max(500)
+          .refine((val) => isSafeUrl(val, true), 'Image URL must be a valid relative path or http(s) URL'),
         altEn: z.string().optional(),
         altBn: z.string().optional(),
         isPrimary: z.boolean().optional(),
@@ -373,10 +379,21 @@ router.post('/admin/products', async (req: AuthRequest, res) => {
       return;
     }
     const d = parsed.data;
+    const catCheck = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.id, d.categoryId))
+      .limit(1);
+    if (!catCheck.length) {
+      res.status(400).json({ error: 'Selected category does not exist.' });
+      return;
+    }
+
     const baseSlug = slugify(d.slug || d.nameEn) || `product-${Date.now()}`;
     const existingSlug = await db.select().from(products).where(eq(products.slug, baseSlug)).limit(1);
     const finalSlug = existingSlug.length > 0 ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 
+    const hasExplicitDefault = d.variants.some((v) => v.isDefault && v.isActive);
     const createdId = await db.transaction(async (tx) => {
       const [prod] = await tx
         .insert(products)
@@ -431,7 +448,7 @@ router.post('/admin/products', async (req: AuthRequest, res) => {
             discountPriceBdt: v.discountPriceBdt ?? null,
             stockQuantity: v.stockQuantity,
             lowStockThreshold: v.lowStockThreshold,
-            isDefault: i === 0 ? true : v.isDefault,
+            isDefault: hasExplicitDefault ? v.isDefault : i === 0,
             isActive: v.isActive,
           })
           .returning();
@@ -462,20 +479,40 @@ router.post('/admin/products', async (req: AuthRequest, res) => {
 
     res.status(201).json({ id: createdId, slug: finalSlug });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A product variant with this SKU already exists.' });
+      return;
+    }
     console.error('POST /admin/products failed:', error);
-    res.status(500).json({ error: 'Unable to create product. Ensure SKU is unique.' });
+    res.status(500).json({ error: 'Unable to create product.' });
   }
 });
 
 router.put('/admin/products/:id', async (req: AuthRequest, res) => {
   try {
-    const productId = Number(req.params.id);
+    const productId = parsePositiveIntId(req.params.id);
     const parsed = productUpsertSchema.safeParse(req.body);
-    if (!Number.isInteger(productId) || !parsed.success) {
+    if (!productId || !parsed.success) {
       res.status(400).json({ error: parsed.success ? 'Invalid product ID.' : parsed.error.issues[0]?.message });
       return;
     }
     const d = parsed.data;
+
+    const [existingProduct, catCheck] = await Promise.all([
+      db.select({ id: products.id }).from(products).where(eq(products.id, productId)).limit(1),
+      db.select({ id: categories.id }).from(categories).where(eq(categories.id, d.categoryId)).limit(1),
+    ]);
+    if (!existingProduct.length) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    if (!catCheck.length) {
+      res.status(400).json({ error: 'Selected category does not exist.' });
+      return;
+    }
+
+    const firstActiveIdx = d.variants.findIndex((v) => v.isActive);
+    const hasDefaultActive = d.variants.some((v) => v.isDefault && v.isActive);
 
     await db.transaction(async (tx) => {
       await tx
@@ -527,7 +564,12 @@ router.put('/admin/products/:id', async (req: AuthRequest, res) => {
       const existingMap = new Map(existingVariants.map((v) => [v.id, v]));
       const keptIds: number[] = [];
 
-      for (const v of d.variants) {
+      for (let i = 0; i < d.variants.length; i++) {
+        const v = d.variants[i];
+        const resolvedDefault = hasDefaultActive
+          ? v.isDefault
+          : i === (firstActiveIdx >= 0 ? firstActiveIdx : 0);
+
         if (v.id && existingMap.has(v.id)) {
           const prev = existingMap.get(v.id)!;
           await tx
@@ -541,7 +583,7 @@ router.put('/admin/products/:id', async (req: AuthRequest, res) => {
               discountPriceBdt: v.discountPriceBdt ?? null,
               stockQuantity: v.stockQuantity,
               lowStockThreshold: v.lowStockThreshold,
-              isDefault: v.isDefault,
+              isDefault: resolvedDefault,
               isActive: v.isActive,
             })
             .where(eq(productVariants.id, v.id));
@@ -572,7 +614,7 @@ router.put('/admin/products/:id', async (req: AuthRequest, res) => {
               discountPriceBdt: v.discountPriceBdt ?? null,
               stockQuantity: v.stockQuantity,
               lowStockThreshold: v.lowStockThreshold,
-              isDefault: v.isDefault,
+              isDefault: resolvedDefault,
               isActive: v.isActive,
             })
             .returning();
@@ -584,7 +626,7 @@ router.put('/admin/products/:id', async (req: AuthRequest, res) => {
         if (!keptIds.includes(old.id)) {
           await tx
             .update(productVariants)
-            .set({ isActive: false })
+            .set({ isActive: false, isDefault: false })
             .where(eq(productVariants.id, old.id));
         }
       }
@@ -601,6 +643,10 @@ router.put('/admin/products/:id', async (req: AuthRequest, res) => {
 
     res.json({ updated: true });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A product variant with this SKU already exists.' });
+      return;
+    }
     console.error('PUT /admin/products/:id failed:', error);
     res.status(500).json({ error: 'Unable to update product.' });
   }
@@ -608,8 +654,19 @@ router.put('/admin/products/:id', async (req: AuthRequest, res) => {
 
 router.delete('/admin/products/:id', async (req: AuthRequest, res) => {
   try {
-    const productId = Number(req.params.id);
-    await db.delete(products).where(eq(products.id, productId));
+    const productId = parsePositiveIntId(req.params.id);
+    if (!productId) {
+      res.status(400).json({ error: 'Invalid product ID.' });
+      return;
+    }
+    const deleted = await db
+      .delete(products)
+      .where(eq(products.id, productId))
+      .returning({ id: products.id });
+    if (!deleted.length) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
     await logActivity({
       actorUserId: req.user?.id,
       actorName: req.user!.fullName,
@@ -641,7 +698,13 @@ const categorySchema = z.object({
   slug: z.string().trim().optional(),
   descriptionEn: z.string().trim().max(600).nullable().optional(),
   descriptionBn: z.string().trim().max(600).nullable().optional(),
-  imageUrl: z.string().trim().max(400).nullable().optional(),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(400)
+    .nullable()
+    .optional()
+    .refine((val) => !val || isSafeUrl(val, true), 'Invalid category image URL'),
   isVisible: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
 });
@@ -650,7 +713,7 @@ router.post('/admin/categories', async (req: AuthRequest, res) => {
   try {
     const parsed = categorySchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid category payload.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid category payload.' });
       return;
     }
     const slug = slugify(parsed.data.slug || parsed.data.nameEn) || `cat-${Date.now()}`;
@@ -669,17 +732,21 @@ router.post('/admin/categories', async (req: AuthRequest, res) => {
     });
     res.status(201).json({ category: created });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A category with this slug already exists.' });
+      return;
+    }
     console.error('POST /admin/categories failed:', error);
-    res.status(500).json({ error: 'Unable to create category (slug must be unique).' });
+    res.status(500).json({ error: 'Unable to create category.' });
   }
 });
 
 router.put('/admin/categories/:id', async (req: AuthRequest, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parsePositiveIntId(req.params.id);
     const parsed = categorySchema.safeParse(req.body);
-    if (!Number.isInteger(id) || !parsed.success) {
-      res.status(400).json({ error: 'Invalid category payload.' });
+    if (!id || !parsed.success) {
+      res.status(400).json({ error: parsed.success ? 'Invalid category ID.' : parsed.error.issues[0]?.message });
       return;
     }
     const [updated] = await db
@@ -697,8 +764,17 @@ router.put('/admin/categories/:id', async (req: AuthRequest, res) => {
       .where(eq(categories.id, id))
       .returning();
 
+    if (!updated) {
+      res.status(404).json({ error: 'Category not found.' });
+      return;
+    }
+
     res.json({ category: updated });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A category with this slug already exists.' });
+      return;
+    }
     console.error('PUT /admin/categories/:id failed:', error);
     res.status(500).json({ error: 'Unable to update category.' });
   }
@@ -706,13 +782,24 @@ router.put('/admin/categories/:id', async (req: AuthRequest, res) => {
 
 router.delete('/admin/categories/:id', async (req: AuthRequest, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid category ID.' });
+      return;
+    }
     const linked = await db.select().from(products).where(eq(products.categoryId, id)).limit(1);
     if (linked.length > 0) {
       res.status(400).json({ error: 'Cannot delete a category that still has products assigned.' });
       return;
     }
-    await db.delete(categories).where(eq(categories.id, id));
+    const deleted = await db
+      .delete(categories)
+      .where(eq(categories.id, id))
+      .returning({ id: categories.id });
+    if (!deleted.length) {
+      res.status(404).json({ error: 'Category not found.' });
+      return;
+    }
     res.json({ deleted: true });
   } catch (error) {
     console.error('DELETE /admin/categories/:id failed:', error);
@@ -785,7 +872,6 @@ router.get('/admin/orders/export/csv', async (_req, res) => {
       'Payment Status',
       'Order Status',
     ];
-    const escapeCsv = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const lines = [
       header.join(','),
       ...rows.map((r) =>
@@ -804,7 +890,7 @@ router.get('/admin/orders/export/csv', async (_req, res) => {
           r.paymentStatus,
           r.orderStatus,
         ]
-          .map(escapeCsv)
+          .map(escapeCsvCell)
           .join(',')
       ),
     ];
@@ -827,9 +913,9 @@ const orderUpdateSchema = z.object({
 
 router.patch('/admin/orders/:id', async (req: AuthRequest, res) => {
   try {
-    const orderId = Number(req.params.id);
+    const orderId = parsePositiveIntId(req.params.id);
     const parsed = orderUpdateSchema.safeParse(req.body);
-    if (!Number.isInteger(orderId) || !parsed.success) {
+    if (!orderId || !parsed.success) {
       res.status(400).json({ error: 'Invalid order update payload.' });
       return;
     }
@@ -936,26 +1022,26 @@ router.get('/admin/customers', async (_req, res) => {
       db.select().from(addresses),
     ]);
 
-    const customersMap = new Map<
-      string,
-      {
-        id: number | null;
-        fullName: string;
-        phone: string;
-        email: string | null;
-        role: string;
-        orderCount: number;
-        totalSpentBdt: number;
-        lastOrderAt: string | null;
-        addresses: (typeof addresses.$inferSelect)[];
-        orders: (typeof orders.$inferSelect)[];
-      }
-    >();
+    interface CustomerRecord {
+      id: number | null;
+      fullName: string;
+      phone: string;
+      email: string | null;
+      role: string;
+      orderCount: number;
+      totalSpentBdt: number;
+      lastOrderAt: string | null;
+      addresses: (typeof addresses.$inferSelect)[];
+      orders: (typeof orders.$inferSelect)[];
+    }
+
+    const customerList: CustomerRecord[] = [];
+    const byUserId = new Map<number, CustomerRecord>();
+    const byPhone = new Map<string, CustomerRecord>();
 
     for (const u of userRows) {
       if (u.role === 'admin') continue;
-      const key = u.phone || u.email || u.uid;
-      customersMap.set(key, {
+      const rec: CustomerRecord = {
         id: u.id,
         fullName: u.fullName || 'Registered Customer',
         phone: u.phone || '—',
@@ -966,12 +1052,16 @@ router.get('/admin/customers', async (_req, res) => {
         lastOrderAt: null,
         addresses: addressRows.filter((a) => a.userId === u.id),
         orders: [],
-      });
+      };
+      customerList.push(rec);
+      byUserId.set(u.id, rec);
+      if (u.phone) {
+        byPhone.set(u.phone, rec);
+      }
     }
 
     for (const o of orderRows) {
-      const key = o.customerPhone;
-      let rec = customersMap.get(key);
+      let rec = (o.userId ? byUserId.get(o.userId) : undefined) ?? byPhone.get(o.customerPhone);
       if (!rec) {
         rec = {
           id: o.userId,
@@ -985,7 +1075,16 @@ router.get('/admin/customers', async (_req, res) => {
           addresses: [],
           orders: [],
         };
-        customersMap.set(key, rec);
+        customerList.push(rec);
+        byPhone.set(o.customerPhone, rec);
+      } else {
+        if (rec.phone === '—' && o.customerPhone) {
+          rec.phone = o.customerPhone;
+          byPhone.set(o.customerPhone, rec);
+        }
+        if (!rec.email && o.customerEmail) {
+          rec.email = o.customerEmail;
+        }
       }
       rec.orderCount += 1;
       if (o.orderStatus !== 'cancelled' && o.orderStatus !== 'returned') {
@@ -997,7 +1096,7 @@ router.get('/admin/customers', async (_req, res) => {
       rec.orders.push(o);
     }
 
-    res.json({ customers: Array.from(customersMap.values()) });
+    res.json({ customers: customerList });
   } catch (error) {
     console.error('GET /admin/customers failed:', error);
     res.status(500).json({ error: 'Unable to load customers.' });
@@ -1023,8 +1122,19 @@ const bannerSchema = z.object({
   subtitleBn: z.string().trim().max(500).nullable().optional(),
   ctaLabelEn: z.string().trim().max(60).nullable().optional(),
   ctaLabelBn: z.string().trim().max(60).nullable().optional(),
-  ctaLink: z.string().trim().min(1).max(200).default('/shop'),
-  imageUrl: z.string().trim().min(1).max(400),
+  ctaLink: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .default('/shop')
+    .refine((val) => isSafeUrl(val, true), 'CTA link must be a valid relative path or http(s) URL'),
+  imageUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .max(400)
+    .refine((val) => isSafeUrl(val, true), 'Image URL must be a valid relative path or http(s) URL'),
   isActive: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
 });
@@ -1033,7 +1143,7 @@ router.post('/admin/banners', async (req: AuthRequest, res) => {
   try {
     const parsed = bannerSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid banner data.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid banner data.' });
       return;
     }
     const [created] = await db.insert(banners).values(parsed.data).returning();
@@ -1053,10 +1163,10 @@ router.post('/admin/banners', async (req: AuthRequest, res) => {
 
 router.put('/admin/banners/:id', async (req: AuthRequest, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parsePositiveIntId(req.params.id);
     const parsed = bannerSchema.safeParse(req.body);
-    if (!Number.isInteger(id) || !parsed.success) {
-      res.status(400).json({ error: 'Invalid banner payload.' });
+    if (!id || !parsed.success) {
+      res.status(400).json({ error: parsed.success ? 'Invalid banner ID.' : parsed.error.issues[0]?.message });
       return;
     }
     const [updated] = await db
@@ -1064,6 +1174,10 @@ router.put('/admin/banners/:id', async (req: AuthRequest, res) => {
       .set(parsed.data)
       .where(eq(banners.id, id))
       .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Banner not found.' });
+      return;
+    }
     res.json({ banner: updated });
   } catch (error) {
     console.error('PUT /admin/banners/:id failed:', error);
@@ -1073,7 +1187,16 @@ router.put('/admin/banners/:id', async (req: AuthRequest, res) => {
 
 router.delete('/admin/banners/:id', async (req, res) => {
   try {
-    await db.delete(banners).where(eq(banners.id, Number(req.params.id)));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid banner ID.' });
+      return;
+    }
+    const deleted = await db.delete(banners).where(eq(banners.id, id)).returning({ id: banners.id });
+    if (!deleted.length) {
+      res.status(404).json({ error: 'Banner not found.' });
+      return;
+    }
     res.json({ deleted: true });
   } catch (error) {
     console.error('DELETE /admin/banners/:id failed:', error);
@@ -1092,24 +1215,33 @@ router.get('/admin/coupons', async (_req, res) => {
   }
 });
 
-const couponSchema = z.object({
-  code: z.string().trim().min(3).max(32),
-  descriptionEn: z.string().trim().max(300).nullable().optional(),
-  descriptionBn: z.string().trim().max(300).nullable().optional(),
-  discountType: z.enum(['percentage', 'fixed']),
-  discountValue: z.number().int().min(1),
-  maxDiscountBdt: z.number().int().positive().nullable().optional(),
-  minOrderBdt: z.number().int().min(0).default(0),
-  usageLimit: z.number().int().positive().nullable().optional(),
-  expiresAt: z.string().nullable().optional(),
-  isActive: z.boolean().default(true),
-});
+const couponSchema = z
+  .object({
+    code: z.string().trim().min(3).max(32),
+    descriptionEn: z.string().trim().max(300).nullable().optional(),
+    descriptionBn: z.string().trim().max(300).nullable().optional(),
+    discountType: z.enum(['percentage', 'fixed']),
+    discountValue: z.number().int().min(1),
+    maxDiscountBdt: z.number().int().positive().nullable().optional(),
+    minOrderBdt: z.number().int().min(0).default(0),
+    usageLimit: z.number().int().positive().nullable().optional(),
+    expiresAt: z.string().nullable().optional(),
+    isActive: z.boolean().default(true),
+  })
+  .refine(
+    (data) => data.discountType !== 'percentage' || data.discountValue <= 100,
+    { message: 'Percentage discount cannot exceed 100%.' }
+  )
+  .refine(
+    (data) => !data.expiresAt || !Number.isNaN(new Date(data.expiresAt).getTime()),
+    { message: 'Invalid coupon expiry date.' }
+  );
 
 router.post('/admin/coupons', async (req: AuthRequest, res) => {
   try {
     const parsed = couponSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid coupon details.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid coupon details.' });
       return;
     }
     const [created] = await db
@@ -1138,17 +1270,21 @@ router.post('/admin/coupons', async (req: AuthRequest, res) => {
 
     res.status(201).json({ coupon: created });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A coupon with this code already exists.' });
+      return;
+    }
     console.error('POST /admin/coupons failed:', error);
-    res.status(500).json({ error: 'Unable to create coupon (code must be unique).' });
+    res.status(500).json({ error: 'Unable to create coupon.' });
   }
 });
 
 router.put('/admin/coupons/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parsePositiveIntId(req.params.id);
     const parsed = couponSchema.safeParse(req.body);
-    if (!Number.isInteger(id) || !parsed.success) {
-      res.status(400).json({ error: 'Invalid coupon update.' });
+    if (!id || !parsed.success) {
+      res.status(400).json({ error: parsed.success ? 'Invalid coupon ID.' : parsed.error.issues[0]?.message });
       return;
     }
     const [updated] = await db
@@ -1167,8 +1303,16 @@ router.put('/admin/coupons/:id', async (req, res) => {
       })
       .where(eq(coupons.id, id))
       .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Coupon not found.' });
+      return;
+    }
     res.json({ coupon: updated });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A coupon with this code already exists.' });
+      return;
+    }
     console.error('PUT /admin/coupons/:id failed:', error);
     res.status(500).json({ error: 'Unable to update coupon.' });
   }
@@ -1176,7 +1320,16 @@ router.put('/admin/coupons/:id', async (req, res) => {
 
 router.delete('/admin/coupons/:id', async (req, res) => {
   try {
-    await db.delete(coupons).where(eq(coupons.id, Number(req.params.id)));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid coupon ID.' });
+      return;
+    }
+    const deleted = await db.delete(coupons).where(eq(coupons.id, id)).returning({ id: coupons.id });
+    if (!deleted.length) {
+      res.status(404).json({ error: 'Coupon not found.' });
+      return;
+    }
     res.json({ deleted: true });
   } catch (error) {
     console.error('DELETE /admin/coupons/:id failed:', error);
@@ -1212,7 +1365,7 @@ router.post('/admin/shipping-zones', async (req: AuthRequest, res) => {
   try {
     const parsed = shippingZoneSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid delivery zone payload.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid delivery zone payload.' });
       return;
     }
     const [created] = await db
@@ -1240,6 +1393,10 @@ router.post('/admin/shipping-zones', async (req: AuthRequest, res) => {
     });
     res.status(201).json({ shippingZone: created });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A delivery zone with this code already exists.' });
+      return;
+    }
     console.error('POST /admin/shipping-zones failed:', error);
     res.status(500).json({ error: 'Unable to create shipping zone.' });
   }
@@ -1247,10 +1404,10 @@ router.post('/admin/shipping-zones', async (req: AuthRequest, res) => {
 
 router.put('/admin/shipping-zones/:id', async (req: AuthRequest, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parsePositiveIntId(req.params.id);
     const parsed = shippingZoneSchema.safeParse(req.body);
-    if (!Number.isInteger(id) || !parsed.success) {
-      res.status(400).json({ error: 'Invalid delivery zone update.' });
+    if (!id || !parsed.success) {
+      res.status(400).json({ error: parsed.success ? 'Invalid delivery zone ID.' : parsed.error.issues[0]?.message });
       return;
     }
     const [updated] = await db
@@ -1269,6 +1426,11 @@ router.put('/admin/shipping-zones/:id', async (req: AuthRequest, res) => {
       .where(eq(shippingZones.id, id))
       .returning();
 
+    if (!updated) {
+      res.status(404).json({ error: 'Delivery zone not found.' });
+      return;
+    }
+
     await logActivity({
       actorUserId: req.user?.id,
       actorName: req.user!.fullName,
@@ -1279,6 +1441,10 @@ router.put('/admin/shipping-zones/:id', async (req: AuthRequest, res) => {
     });
     res.json({ shippingZone: updated });
   } catch (error) {
+    if (isPgErrorCode(error, '23505')) {
+      res.status(409).json({ error: 'A delivery zone with this code already exists.' });
+      return;
+    }
     console.error('PUT /admin/shipping-zones/:id failed:', error);
     res.status(500).json({ error: 'Unable to update shipping zone.' });
   }
@@ -1286,7 +1452,30 @@ router.put('/admin/shipping-zones/:id', async (req: AuthRequest, res) => {
 
 router.delete('/admin/shipping-zones/:id', async (req, res) => {
   try {
-    await db.delete(shippingZones).where(eq(shippingZones.id, Number(req.params.id)));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid delivery zone ID.' });
+      return;
+    }
+    const linkedOrders = await db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.shippingZoneId, id))
+      .limit(1);
+    if (linkedOrders.length > 0) {
+      res.status(400).json({
+        error: 'Cannot delete a delivery zone linked to existing orders. Deactivate it instead.',
+      });
+      return;
+    }
+    const deleted = await db
+      .delete(shippingZones)
+      .where(eq(shippingZones.id, id))
+      .returning({ id: shippingZones.id });
+    if (!deleted.length) {
+      res.status(404).json({ error: 'Delivery zone not found.' });
+      return;
+    }
     res.json({ deleted: true });
   } catch (error) {
     console.error('DELETE /admin/shipping-zones/:id failed:', error);
@@ -1307,17 +1496,62 @@ router.get('/admin/settings', async (_req, res) => {
 
 router.put('/admin/settings', async (req: AuthRequest, res) => {
   try {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ error: 'Invalid settings payload.' });
+      return;
+    }
+
+    if (typeof body.logoUrl === 'string' && body.logoUrl.trim() && !isSafeUrl(body.logoUrl, true)) {
+      res.status(400).json({ error: 'Logo URL must be a valid relative path or http(s) URL.' });
+      return;
+    }
+
+    if (body.socialLinks && typeof body.socialLinks === 'object') {
+      for (const key of ['facebook', 'instagram', 'youtube'] as const) {
+        const val = body.socialLinks[key];
+        if (typeof val === 'string' && val.trim() && !isSafeUrl(val, false)) {
+          res.status(400).json({ error: `Social link (${key}) must start with http:// or https://.` });
+          return;
+        }
+      }
+    }
+
     const current = await getSiteSettings();
     const next = {
       ...current,
-      ...req.body,
-      socialLinks: { ...current.socialLinks, ...(req.body?.socialLinks ?? {}) },
-      homepageSections: { ...current.homepageSections, ...(req.body?.homepageSections ?? {}) },
-      heroSlider: { ...current.heroSlider, ...(req.body?.heroSlider ?? {}) },
-      brandStory: { ...current.brandStory, ...(req.body?.brandStory ?? {}) },
-      aboutUs: { ...current.aboutUs, ...(req.body?.aboutUs ?? {}) },
-      policies: { ...current.policies, ...(req.body?.policies ?? {}) },
-      seo: { ...current.seo, ...(req.body?.seo ?? {}) },
+      businessNameEn:
+        typeof body.businessNameEn === 'string' ? body.businessNameEn.trim() : current.businessNameEn,
+      businessNameBn:
+        typeof body.businessNameBn === 'string' ? body.businessNameBn.trim() : current.businessNameBn,
+      taglineEn: typeof body.taglineEn === 'string' ? body.taglineEn.trim() : current.taglineEn,
+      taglineBn: typeof body.taglineBn === 'string' ? body.taglineBn.trim() : current.taglineBn,
+      logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl.trim() : current.logoUrl,
+      announcementEn:
+        typeof body.announcementEn === 'string' ? body.announcementEn.trim() : current.announcementEn,
+      announcementBn:
+        typeof body.announcementBn === 'string' ? body.announcementBn.trim() : current.announcementBn,
+      phone: typeof body.phone === 'string' ? body.phone.trim() : current.phone,
+      whatsapp: typeof body.whatsapp === 'string' ? body.whatsapp.trim() : current.whatsapp,
+      email: typeof body.email === 'string' ? body.email.trim() : current.email,
+      addressEn: typeof body.addressEn === 'string' ? body.addressEn.trim() : current.addressEn,
+      addressBn: typeof body.addressBn === 'string' ? body.addressBn.trim() : current.addressBn,
+      currencySymbol:
+        typeof body.currencySymbol === 'string' ? body.currencySymbol.trim() : current.currencySymbol,
+      currencyCode:
+        typeof body.currencyCode === 'string' ? body.currencyCode.trim() : current.currencyCode,
+      codEnabled: typeof body.codEnabled === 'boolean' ? body.codEnabled : current.codEnabled,
+      maintenanceMode:
+        typeof body.maintenanceMode === 'boolean' ? body.maintenanceMode : current.maintenanceMode,
+      socialLinks: { ...current.socialLinks, ...(body.socialLinks ?? {}) },
+      homepageSections: { ...current.homepageSections, ...(body.homepageSections ?? {}) },
+      heroSlider: { ...current.heroSlider, ...(body.heroSlider ?? {}) },
+      brandStory: { ...current.brandStory, ...(body.brandStory ?? {}) },
+      aboutUs: { ...current.aboutUs, ...(body.aboutUs ?? {}) },
+      policies: { ...current.policies, ...(body.policies ?? {}) },
+      seo: { ...current.seo, ...(body.seo ?? {}) },
+      paymentGateways: { ...current.paymentGateways, ...(body.paymentGateways ?? {}) },
+      faqs: Array.isArray(body.faqs) ? body.faqs : current.faqs,
     };
 
     await db
@@ -1371,9 +1605,20 @@ router.get('/admin/reviews', async (_req, res) => {
 
 router.patch('/admin/reviews/:id', async (req, res) => {
   try {
-    const id = Number(req.params.id);
-    const isApproved = Boolean(req.body?.isApproved);
-    await db.update(reviews).set({ isApproved }).where(eq(reviews.id, id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id || typeof req.body?.isApproved !== 'boolean') {
+      res.status(400).json({ error: 'Invalid review update request.' });
+      return;
+    }
+    const updated = await db
+      .update(reviews)
+      .set({ isApproved: req.body.isApproved })
+      .where(eq(reviews.id, id))
+      .returning({ id: reviews.id });
+    if (!updated.length) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
     res.json({ updated: true });
   } catch (error) {
     console.error('PATCH /admin/reviews/:id failed:', error);
@@ -1383,7 +1628,16 @@ router.patch('/admin/reviews/:id', async (req, res) => {
 
 router.delete('/admin/reviews/:id', async (req, res) => {
   try {
-    await db.delete(reviews).where(eq(reviews.id, Number(req.params.id)));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid review ID.' });
+      return;
+    }
+    const deleted = await db.delete(reviews).where(eq(reviews.id, id)).returning({ id: reviews.id });
+    if (!deleted.length) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
     res.json({ deleted: true });
   } catch (error) {
     console.error('DELETE /admin/reviews/:id failed:', error);
@@ -1401,13 +1655,27 @@ router.get('/admin/messages', async (_req, res) => {
   }
 });
 
+const messageStatusSchema = z.object({
+  status: z.enum(['new', 'replied', 'archived']),
+});
+
 router.patch('/admin/messages/:id', async (req, res) => {
   try {
-    const status = String(req.body?.status || 'replied');
-    await db
+    const id = parsePositiveIntId(req.params.id);
+    const parsed = messageStatusSchema.safeParse(req.body);
+    if (!id || !parsed.success) {
+      res.status(400).json({ error: 'Invalid inquiry status update.' });
+      return;
+    }
+    const updated = await db
       .update(contactMessages)
-      .set({ status })
-      .where(eq(contactMessages.id, Number(req.params.id)));
+      .set({ status: parsed.data.status })
+      .where(eq(contactMessages.id, id))
+      .returning({ id: contactMessages.id });
+    if (!updated.length) {
+      res.status(404).json({ error: 'Inquiry not found.' });
+      return;
+    }
     res.json({ updated: true });
   } catch (error) {
     console.error('PATCH /admin/messages/:id failed:', error);

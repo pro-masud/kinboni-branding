@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, Minus, Plus, ShoppingBag, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { formatBdt, getDiscountPercentage, getEffectivePriceBdt } from '../lib/commerce.ts';
 import { pickLang, UI_TEXT } from '../lib/i18n.ts';
@@ -94,10 +94,10 @@ export const QuickViewModal: React.FC = () => {
                         key={v.id}
                         type="button"
                         onClick={() => setSelectedVariantId(v.id)}
-                        className={`px-3.5 py-1.5 text-xs rounded-full border transition-colors ${
+                        className={`px-3.5 py-1.5 text-xs rounded-full transition-all cursor-pointer ${
                           v.id === activeVariant?.id
-                            ? 'bg-[#0F4228] text-[#F5F9F0] border-[#0F4228] font-semibold'
-                            : 'bg-[#F5F9F0] text-[#072516] border-[#0F4228]/15 hover:border-[#C49642]'
+                            ? 'btn-pill-active font-semibold'
+                            : 'bg-[#F5F9F0] text-[#072516] border border-[#0F4228]/15 hover:border-[#C9A14A]'
                         }`}
                       >
                         {pickLang(lang, v.labelEn, v.labelBn)}
@@ -140,12 +140,26 @@ export const QuickViewModal: React.FC = () => {
                   await addToCart(quickViewProduct.id, activeVariant.id, quantity, true);
                   setQuickViewProduct(null);
                 }}
-                className="flex-1 py-2.5 px-4 bg-[#0F4228] hover:bg-[#C49642] text-[#F5F9F0] hover:text-[#072516] text-sm font-semibold rounded-full inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="flex-1 py-2.5 px-4 btn-sage-secondary text-sm font-semibold rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>{inStock ? t.addToCart : t.outOfStock}</span>
               </button>
             </div>
+            <button
+              type="button"
+              disabled={!inStock || !activeVariant}
+              onClick={async () => {
+                if (!activeVariant) return;
+                await addToCart(quickViewProduct.id, activeVariant.id, quantity, false);
+                setQuickViewProduct(null);
+                navigate('/checkout');
+              }}
+              className="w-full py-2.5 px-5 btn-gold-primary text-sm font-bold rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap"
+            >
+              <span>{lang === 'bn' ? 'এখনই অর্ডার করুন' : 'Order Now'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => {
